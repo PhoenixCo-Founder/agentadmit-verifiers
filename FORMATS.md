@@ -178,7 +178,7 @@ Claims:
 | `iss` | `https://agentadmit.com` |
 | `app_id`, `connection_id`, `environment` | The app, the revoked connection, `live` or `test`. |
 | `revoked_at` | The time from which verification refuses the connection. |
-| `revoked_by` | `app_api_key`, `owner_dashboard`, or `user_at_consent_page`. |
+| `revoked_by` | `app_api_key`, `owner_dashboard`, `user_at_consent_page`, `kill_switch` (the app's automatic protective boundary), or `not_recorded` (an already-revoked answer over a row written before receipts existed, which does not say who revoked). Read from the original revoke's row, not from whoever asks again. |
 | `request_id` | `rrq_` plus 24 base62 characters, also written into the trail row's `metadata.receipt_request_id`. |
 | `request_id_in_ledger` | `false` only when the receipt is for a row written before receipts existed. |
 | `ledger_event_id`, `ledger_row_hash` | The `connection_revoked` event's `id` and `row_hash` on the consent trail (section 2). |

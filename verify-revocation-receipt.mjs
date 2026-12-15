@@ -43,7 +43,7 @@ import fs from 'node:fs';
 
 const TYP = 'agentadmit-revocation-receipt+jwt';
 const TYPE = 'agentadmit.revocation_receipt.v1';
-const REVOKED_BY = new Set(['app_api_key', 'owner_dashboard', 'user_at_consent_page']);
+const REVOKED_BY = new Set(['app_api_key', 'owner_dashboard', 'user_at_consent_page', 'kill_switch', 'not_recorded']);
 
 const args = process.argv.slice(2);
 const VALUE_FLAGS = new Set(['--public-key', '--keys', '--ledger', '--expect', '--issuer']);
