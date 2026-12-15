@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+/**
+ * verify-revocation-receipt.mjs — offline verifier for AgentAdmit signed
+ * revocation receipts. Plain Node.js crypto, no dependencies, no network.
+ *
+ * A revocation receipt is a signed record of when the app revoked the
+ * agent's access. Every revoke answer carries one (FORMATS.md section 7):
+ * the single and bulk answers of POST /api/v1/revoke and the revoke on the
+ * hosted review step.
+ *
+ * Usage:
+ *   node verify-revocation-receipt.mjs <receipt> (--public-key key.pem | --keys signing-keys.json)
+ *        [--ledger consent-export.json] [--expect '<json>'] [--issuer https://agentadmit.com]
+ *
+ * <receipt> may be (use - for stdin):
+ *   - the compact receipt itself (the .jwt file the hosted page saves)
+ *   - a revoke answer body carrying `revocation_receipt`
+ *   - a bulk revoke answer carrying `revocation_receipts[]` (every receipt
+ *     is verified; --expect '{"connection_id":"..."}' selects one)
+ *
+ * --keys takes the body of GET /api/v1/apps/{app_id}/signing-keys (public,
+ * no sign-in); the key is chosen by the receipt's `kid`. --public-key takes
+ * one RSA public key in PEM form instead.
+ *
+ * --ledger takes the body of GET /api/v1/consent/export (the app owner's
+ * export). The verifier then finds the `connection_revoked` row the receipt
+ * names, recomputes SHA-256 of its chain_input, compares it with the
+ * receipt's ledger_row_hash, and reads the connection id, app, environment
+ * and request id from the HASHED chain_input itself. Chain continuity of the
+ * export is checked by verify_consent_chain.py.
+ *
+ * --expect binds the receipt to what you already know (for example the
+ * connection you are asking about). Every key must equal the same claim.
+ *
+ * Ceiling, stated plainly: a pass proves the app's signing key signed this
+ * record of the revoke, and (with --ledger) that the record points at that
+ * row of the app's tamper-evident consent trail. It does not prove the agent
+ * stopped: a call already past verification when the revoke landed still
+ * finishes (App Owner Guide, "Revocation boundary").
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+
+const TYP = 'agentadmit-revocation-receipt+jwt';
+const TYPE = 'agentadmit.revocation_receipt.v1';
+const REVOKED_BY = new Set(['app_api_key', 'owner_dashboard', 'user_at_consent_page', 'kill_switch', 'not_recorded']);
+
+const args = process.argv.slice(2);
+const VALUE_FLAGS = new Set(['--public-key', '--keys', '--ledger', '--expect', '--issuer']);
+const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
+const src = args.find((a, i) => (a === '-' || !a.startsWith('--')) && !(i > 0 && VALUE_FLAGS.has(args[i - 1])));
+const usage = 'usage: node verify-revocation-receipt.mjs <receipt|-> (--public-key key.pem | --keys signing-keys.json) [--ledger consent-export.json] [--expect json] [--issuer url]';
+if (!src || (!opt('--public-key') && !opt('--keys'))) { console.error(usage); process.exit(2); }
+const expected = opt('--expect') ? JSON.parse(opt('--expect')) : null;
+const ISSUER = opt('--issuer') ?? 'https://agentadmit.com';
+
+const raw = (src === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(src, 'utf8')).trim();
+const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+
+// ---- collect the receipts to check ----
+let receipts = [];
+if (raw.startsWith('{')) {
+  const body = JSON.parse(raw);
+  if (typeof body.revocation_receipt === 'string') receipts.push({ jws: body.revocation_receipt, connection_id: body.connection_id ?? null });
+  else if (Array.isArray(body.revocation_receipts)) {
+    for (const r of body.revocation_receipts) {
+      if (typeof r.revocation_receipt === 'string') receipts.push({ jws: r.revocation_receipt, connection_id: r.connection_id ?? null });
+      else console.log(`note: ${r.connection_id}: no receipt (${r.revocation_receipt_unavailable ?? 'no reason given'})`);
+    }
+    if (expected?.connection_id) receipts = receipts.filter((r) => r.connection_id === expected.connection_id);
+  } else if (body.revocation_receipt === null) {
+    console.log(`FAIL: the answer carries no receipt (${body.revocation_receipt_unavailable ?? 'no reason given'})`);
+    process.exit(1);
+  }
+} else {
+  receipts.push({ jws: raw, connection_id: null });
+}
+if (receipts.length === 0) { console.log('FAIL: no revocation receipt found in the input'); process.exit(1); }
+
+// ---- keys ----
+function loadKeys() {
+  if (opt('--public-key')) return { pem: crypto.createPublicKey(fs.readFileSync(opt('--public-key'), 'utf8')) };
+  const set = JSON.parse(fs.readFileSync(opt('--keys'), 'utf8'));
+  const list = Array.isArray(set) ? set : set.keys;
+  if (!Array.isArray(list)) throw new Error('--keys: expected { keys: [...] } (GET /api/v1/apps/{app_id}/signing-keys)');
+  return { set: list, appId: Array.isArray(set) ? null : set.app_id ?? null };
+}
+const keys = loadKeys();
+function keyFor(kid) {
+  if (keys.pem) return keys.pem;
+  const k = keys.set.find((x) => x.kid === kid);
+  if (!k) return null;
+  if (k.kty === 'RSA' && k.n && k.e) return crypto.createPublicKey({ key: { kty: 'RSA', n: k.n, e: k.e }, format: 'jwk' });
+  if (k.public_key_pem) return crypto.createPublicKey(k.public_key_pem);
+  return null;
+}
+
+// ---- ledger (consent export) ----
+let ledger = null;
+if (opt('--ledger')) {
+  const doc = JSON.parse(fs.readFileSync(opt('--ledger'), 'utf8'));
+  ledger = Array.isArray(doc) ? doc : doc.events;
+  if (!Array.isArray(ledger)) { console.log('FAIL: --ledger has no events[]; pass the body of GET /api/v1/consent/export'); process.exit(2); }
+}
+
+/** chain_input v1 of a consent event (the database trigger's format):
+ *  v1, id, app_id, app_user_id, caller_class, scope_group, event, actor,
+ *  environment, terms_version, metadata JSON, created_at, prev_hash. */
+function parseChainInput(ci) {
+  const f = ci.split('\n');
+  if (f.length !== 13 || f[0] !== 'v1') return null;
+  let metadata = null;
+  try { metadata = JSON.parse(f[10]); } catch { return null; }
+  return { id: f[1], app_id: f[2], event: f[6], actor: f[7], environment: f[8], metadata, created_at: f[11] };
+}
+
+function verifyOne({ jws }) {
+  const fails = [];
+  const notes = [];
+  const parts = jws.split('.');
+  if (parts.length !== 3) return { fails: ['not a compact JWS (three dot-separated parts)'], notes, claims: null };
+  let header, claims;
+  try {
+    header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch { return { fails: ['header or payload is not base64url JSON'], notes, claims: null }; }
+
+  if (header.alg !== 'RS256') fails.push(`header alg is ${JSON.stringify(header.alg)}, expected "RS256"`);
+  if (header.typ !== TYP) fails.push(`header typ is ${JSON.stringify(header.typ)}, expected "${TYP}" (an access token or other JWT is not a receipt)`);
+  if (typeof header.kid !== 'string' || !header.kid) fails.push('header has no kid');
+
+  const key = keyFor(header.kid);
+  if (!key) fails.push(`no public key with kid ${JSON.stringify(header.kid)} in --keys (a key in state staged, compromised or destroyed is not listed)`);
+  else {
+    const ok = crypto.verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), key, Buffer.from(parts[2], 'base64url'));
+    if (!ok) fails.push('signature does not verify with the app public key');
+  }
+
+  if (claims.type !== TYPE) fails.push(`claim type is ${JSON.stringify(claims.type)}, expected "${TYPE}"`);
+  if (claims.iss !== ISSUER) fails.push(`claim iss is ${JSON.stringify(claims.iss)}, expected "${ISSUER}"`);
+  for (const k of ['app_id', 'connection_id', 'revoked_at', 'revoked_by', 'environment', 'request_id', 'ledger_event_id', 'ledger_row_hash']) {
+    if (typeof claims[k] !== 'string' || !claims[k]) fails.push(`claim ${k} missing or not a string`);
+  }
+  if (typeof claims.pending_exchange !== 'boolean') fails.push('claim pending_exchange missing or not a boolean');
+  if (typeof claims.request_id_in_ledger !== 'boolean') fails.push('claim request_id_in_ledger missing or not a boolean');
+  if (typeof claims.iat !== 'number') fails.push('claim iat missing or not a number');
+  if (claims.revoked_by && !REVOKED_BY.has(claims.revoked_by)) fails.push(`claim revoked_by ${JSON.stringify(claims.revoked_by)} is not one of ${[...REVOKED_BY].join(', ')}`);
+  if (claims.environment && !['live', 'test'].includes(claims.environment)) fails.push(`claim environment ${JSON.stringify(claims.environment)} is not live or test`);
+  if (claims.ledger_row_hash && !/^[0-9a-f]{64}$/.test(claims.ledger_row_hash)) fails.push('claim ledger_row_hash is not 64 lowercase hex characters');
+  if (claims.request_id && !/^rrq_[A-Za-z0-9]{24}$/.test(claims.request_id)) fails.push('claim request_id is not rrq_ plus 24 base62 characters');
+  if (claims.revoked_at && Number.isNaN(Date.parse(claims.revoked_at))) fails.push('claim revoked_at is not a timestamp');
+  if ('scopes' in claims || 'sub' in claims) fails.push('payload carries scopes or sub: this is not a revocation receipt');
+  if (keys.appId && claims.app_id && keys.appId !== claims.app_id) fails.push(`--keys are for app ${keys.appId}, the receipt names app ${claims.app_id}`);
+
+  if (expected) {
+    for (const [k, v] of Object.entries(expected)) {
+      if (JSON.stringify(claims[k]) !== JSON.stringify(v)) fails.push(`--expect ${k}: receipt says ${JSON.stringify(claims[k])}, expected ${JSON.stringify(v)}`);
+    }
+  }
+
+  if (ledger) {
+    const row = ledger.find((e) => e && e.id === claims.ledger_event_id);
+    if (!row) fails.push(`ledger: no event with id ${claims.ledger_event_id} in the export (combine every page first)`);
+    else if (typeof row.chain_input !== 'string' || typeof row.row_hash !== 'string') fails.push('ledger: the named event is not chained (no chain_input or row_hash)');
+    else {
+      const recomputed = sha256hex(row.chain_input);
+      if (recomputed !== row.row_hash) fails.push('ledger: SHA-256(chain_input) does not equal the row\'s row_hash (row altered)');
+      if (recomputed !== claims.ledger_row_hash) fails.push('ledger: the row\'s hash does not equal the receipt\'s ledger_row_hash');
+      const h = parseChainInput(row.chain_input);
+      if (!h) fails.push('ledger: chain_input is not in the v1 consent format');
+      else {
+        if (h.id !== claims.ledger_event_id) fails.push('ledger: hashed id differs from the receipt\'s ledger_event_id');
+        if (h.event !== 'connection_revoked') fails.push(`ledger: hashed event is ${JSON.stringify(h.event)}, expected "connection_revoked"`);
+        if (h.app_id !== claims.app_id) fails.push('ledger: hashed app_id differs from the receipt');
+        if (h.environment !== claims.environment) fails.push('ledger: hashed environment differs from the receipt');
+        if (h.metadata?.connection_id !== claims.connection_id) fails.push('ledger: hashed metadata.connection_id differs from the receipt');
+        if (claims.request_id_in_ledger === true && h.metadata?.receipt_request_id !== claims.request_id) fails.push('ledger: hashed metadata.receipt_request_id differs from the receipt\'s request_id');
+        if (claims.request_id_in_ledger === false) notes.push('request_id_in_ledger is false: the row was written before receipts existed, so the request id is not in it');
+        for (const [col, val] of [['event', h.event], ['app_id', h.app_id], ['environment', h.environment]]) {
+          if (row[col] !== undefined && row[col] !== val) notes.push(`ledger: exported column ${col} (${JSON.stringify(row[col])}) differs from the hashed value; the hashed value was used`);
+        }
+      }
+    }
+  }
+  return { fails, notes, claims };
+}
+
+let failed = 0;
+for (const r of receipts) {
+  const { fails, notes, claims } = verifyOne(r);
+  const label = claims?.connection_id ?? r.connection_id ?? 'receipt';
+  for (const n of notes) console.log(`note: ${label}: ${n}`);
+  if (fails.length) {
+    failed++;
+    console.log(`FAIL: ${label}`);
+    for (const f of fails) console.log(`  - ${f}`);
+  } else {
+    console.log(`PASS: ${label}: signed record that app ${claims.app_id} (${claims.environment}) revoked this connection at ${claims.revoked_at}, by ${claims.revoked_by}${claims.pending_exchange ? ', before the agent exchanged its one-time token' : ''}; ledger row ${claims.ledger_event_id}${ledger ? ' found, hash recomputed and matched' : ' (not checked: pass --ledger)'}`);
+  }
+}
+console.log('Ceiling: this is a signed record of when the app revoked the agent\'s access, not proof the agent stopped; a call already past verification when the revoke landed still finishes.');
+process.exit(failed ? 1 : 0);
