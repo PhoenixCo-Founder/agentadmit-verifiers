@@ -157,3 +157,39 @@ When the application owner adds an entry to the agent list, changes an entry's s
 - `policy_changed`: `before.policy` and `after.policy` (`open`: a listed entry or a typed name; `catalog_only`: listed agent apps only).
 
 The event is a record. A blocked entry cannot be named on new grants; connections that already exist are not changed by it and keep running until they expire or are revoked (their own `connection_revoked` events). Changes made before November 6, 2026 are not in the trail. The chain verifier treats the event like every other chained event; there is nothing extra to check.
+
+## 7. Revocation receipt (since December 2026)
+
+Every revoke answer carries a signed record of when the app revoked the agent's access: `POST /api/v1/revoke` (single connection, a pending grant revoked before the agent exchanged its one-time token, an already-revoked connection, and the bulk form) and the revoke on the hosted review step. The answer's existing fields are unchanged.
+
+Answer fields:
+
+- Single: `revocation_receipt` (a compact JWS) or `revocation_receipt: null` with `revocation_receipt_unavailable`: `ledger_write_failed` (the trail row was not stored; the connection IS revoked), `signing_key_unavailable`, or `no_ledger_row` (an already-revoked connection whose revoke wrote no trail row, before December 7, 2026).
+- Bulk: `revocation_receipts[]`, one entry per connection `{ connection_id, revocation_receipt, revocation_receipt_unavailable? }`. One receipt per connection, not one for the set, so that a person handing over their receipt discloses no other connection.
+- Already revoked: the receipt is for the ORIGINAL revoke's row, so a lost first answer can be recovered by revoking again.
+
+JWS header: `{ "alg": "RS256", "kid": <app key id>, "typ": "agentadmit-revocation-receipt+jwt" }`. The explicit `typ` keeps a receipt from being taken for an access token. Signed with the app's active signing key. Public keys: `GET /api/v1/apps/{app_id}/signing-keys` (no sign-in; keys in state `active` and `verify_only`, as JWK with `kid`, plus PEM; a key marked compromised is left out).
+
+Claims:
+
+| Claim | Meaning |
+| --- | --- |
+| `type` | `agentadmit.revocation_receipt.v1` |
+| `iss` | `https://agentadmit.com` |
+| `app_id`, `connection_id`, `environment` | The app, the revoked connection, `live` or `test`. |
+| `revoked_at` | The time from which verification refuses the connection. |
+| `revoked_by` | `app_api_key`, `owner_dashboard`, or `user_at_consent_page`. |
+| `request_id` | `rrq_` plus 24 base62 characters, also written into the trail row's `metadata.receipt_request_id`. |
+| `request_id_in_ledger` | `false` only when the receipt is for a row written before receipts existed. |
+| `ledger_event_id`, `ledger_row_hash` | The `connection_revoked` event's `id` and `row_hash` on the consent trail (section 2). |
+| `pending_exchange` | `true` when the grant was revoked before the agent exchanged its one-time token. |
+| `iat` | Signing time. No `exp`: a record, not a credential. |
+
+No user id, scopes, purpose or intent: the row hash commits to them, and the app owner's consent export shows them.
+
+The trail row is stored and its hash read back before the receipt is signed; when the row is not stored, the answer carries no receipt and says why.
+
+Checks (`verify-revocation-receipt.mjs`): header `alg` and `typ`; signature against the key chosen by `kid`; claim set; `--expect` values; with `--ledger`, the named event is found, SHA-256 of its `chain_input` equals both its `row_hash` and the receipt's `ledger_row_hash`, and the event name, app, environment, `metadata.connection_id` and `metadata.receipt_request_id` read from the hashed `chain_input` equal the receipt's. Continuity of the export is `verify_consent_chain.py`'s job.
+
+What a pass means: the app's key signed this record of when the app revoked the agent's access, and it points at that row of the tamper-evident trail. It does not prove the agent stopped: a call already past verification when the revoke landed still finishes.
+

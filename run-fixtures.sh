@@ -63,4 +63,16 @@ expect 1 "evidence: preimage altered after signing"    node verify-consent-evide
 expect 1 "evidence: --expect mismatch detected"        node verify-consent-evidence.mjs fixtures/evidence-action-confirmation.json --expect '{"summary":"Subscribe to Alex, $5,000/month"}'
 expect 0 "evidence: --trust valid COSE key passes"     node verify-consent-evidence.mjs fixtures/evidence-consent-grant.json --trust fixtures/trust-valid.json
 expect 1 "evidence: --trust wrong key fails"           node verify-consent-evidence.mjs fixtures/evidence-consent-grant.json --trust fixtures/trust-wrong-key.json
+K="--keys fixtures/signing-keys.json"; L="--ledger fixtures/revocation-ledger.json"
+expect 0 "receipt: valid, key set, ledger row matched"  node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt $K $L --expect '{"connection_id":"conn_fixture0001"}'
+expect 0 "receipt: valid, single PEM key"              node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --public-key fixtures/revocation-public-key.pem
+expect 0 "receipt: bulk answer, every receipt"         node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk.json $K $L
+expect 0 "receipt: bulk answer, one connection chosen" node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk.json $K $L --expect '{"connection_id":"conn_fixture0002"}'
+expect 1 "receipt: payload edited after signing"       node verify-revocation-receipt.mjs fixtures/revocation-receipt-tampered.jwt $K
+expect 1 "receipt: another key under the same kid"     node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys-wrong-key.json
+expect 1 "receipt: replayed for another connection"    node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt $K --expect '{"connection_id":"conn_fixture0002"}'
+expect 1 "receipt: revoke row edited in the export"    node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt $K --ledger fixtures/revocation-ledger-altered.json
+expect 1 "receipt: points at another connection's row" node verify-revocation-receipt.mjs fixtures/revocation-receipt-other-row.jwt $K $L
+expect 1 "receipt: signed JWT without the receipt typ" node verify-revocation-receipt.mjs fixtures/revocation-receipt-no-typ.jwt $K
+expect 0 "consent chain: revocation ledger fixture"    python3 verify_consent_chain.py fixtures/revocation-ledger.json
 exit $fail
