@@ -25,14 +25,14 @@
             "attestation_format": null,
             "aaguid": null
           },
-          "credential_id": "4rYKBX9MeqfW16suSmL3gQ",
-          "public_key": "pQECAyYgASFYIM4oqSAcy757OiqefGlciqcoMNIfWq2bfgZ707tnw2itIlggjolhfCDBsK-EpkFWQRDge-x6Etvr0TaKtUkNZxVpp6o",
+          "credential_id": "97NUsTaym0gwlO4a0z1mwg",
+          "public_key": "pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic",
           "challenge": "6wRC552_czO65htuRh2_XxytYLc5eiPWr2-rbjlFvIU",
           "commitment_preimage": "{\"v\":3,\"app_id\":\"app_fixture\",\"app_user_id\":\"user_fixture\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"duration\":\"30d\",\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"bounds\":null,\"session_id\":\"csess_fixture0001\",\"issued_at\":\"2026-09-19T16:59:00.000Z\"}",
           "response": {
             "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNndSQzU1Ml9jek82NWh0dVJoMl9YeHl0WUxjNWVpUFdyMi1yYmpsRnZJVSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
             "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAABw",
-            "signature": "MEUCIGaGpJou-azgWLYTbh3XVsG6TkkJZYeK-PSgg66xA1bJAiEA9X0vXgTDew0XO82dNkPFg5JFA5iHvIZcVBVUKBLYYd4"
+            "signature": "MEQCIGqNFzgvufTzP6kmm61lstOvjX-L2SiiaYHGp7vJ1BZhAiBd3Wp9fuEv_u3ZfWPb0PlH_ug0IV6b1yaMLxHKbaXjFg"
           },
           "uv": true,
           "verified_at": "2026-09-19T17:00:00.000Z"
@@ -40,8 +40,8 @@
       },
       "created_at": "2026-09-19T17:01:00.000000Z",
       "prev_hash": null,
-      "row_hash": "d5740a0796a19d46903daa0624e058af6a65117f30a45875620751c3349c0250",
-      "chain_input": "v1\n10000000-0000-4000-8000-000000000001\napp_fixture\nuser_fixture\nexternal_agent\n\npresence_verified\nuser\nlive\nv1\n{\"session_id\":\"csess_fixture0001\",\"connection_id\":\"conn_fixture0001\",\"method\":\"webauthn\",\"evidence\":{\"v\":2,\"ceremony\":\"authentication\",\"assurance\":{\"policy\":\"consumer\",\"authenticator\":\"user_verified_unattested\",\"attestation_format\":null,\"aaguid\":null},\"credential_id\":\"4rYKBX9MeqfW16suSmL3gQ\",\"public_key\":\"pQECAyYgASFYIM4oqSAcy757OiqefGlciqcoMNIfWq2bfgZ707tnw2itIlggjolhfCDBsK-EpkFWQRDge-x6Etvr0TaKtUkNZxVpp6o\",\"challenge\":\"6wRC552_czO65htuRh2_XxytYLc5eiPWr2-rbjlFvIU\",\"commitment_preimage\":\"{\\\"v\\\":3,\\\"app_id\\\":\\\"app_fixture\\\",\\\"app_user_id\\\":\\\"user_fixture\\\",\\\"scopes\\\":[\\\"read:profile\\\",\\\"read:workouts\\\"],\\\"duration\\\":\\\"30d\\\",\\\"purpose\\\":\\\"Weekly training summary\\\",\\\"user_intent\\\":\\\"Summarize my workouts every Sunday\\\",\\\"bounds\\\":null,\\\"session_id\\\":\\\"csess_fixture0001\\\",\\\"issued_at\\\":\\\"2026-09-19T16:59:00.000Z\\\"}\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNndSQzU1Ml9jek82NWh0dVJoMl9YeHl0WUxjNWVpUFdyMi1yYmpsRnZJVSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9\",\"authenticatorData\":\"XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAABw\",\"signature\":\"MEUCIGaGpJou-azgWLYTbh3XVsG6TkkJZYeK-PSgg66xA1bJAiEA9X0vXgTDew0XO82dNkPFg5JFA5iHvIZcVBVUKBLYYd4\"},\"uv\":true,\"verified_at\":\"2026-09-19T17:00:00.000Z\"}}\n2026-09-19T17:01:00.000000Z\n"
+      "row_hash": "243bbde5238a7d66a206ed9b49760112aef6dca39ebb421081814c7e89c254c7",
+      "chain_input": "v1\n10000000-0000-4000-8000-000000000001\napp_fixture\nuser_fixture\nexternal_agent\n\npresence_verified\nuser\nlive\nv1\n{\"session_id\":\"csess_fixture0001\",\"connection_id\":\"conn_fixture0001\",\"method\":\"webauthn\",\"evidence\":{\"v\":2,\"ceremony\":\"authentication\",\"assurance\":{\"policy\":\"consumer\",\"authenticator\":\"user_verified_unattested\",\"attestation_format\":null,\"aaguid\":null},\"credential_id\":\"97NUsTaym0gwlO4a0z1mwg\",\"public_key\":\"pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic\",\"challenge\":\"6wRC552_czO65htuRh2_XxytYLc5eiPWr2-rbjlFvIU\",\"commitment_preimage\":\"{\\\"v\\\":3,\\\"app_id\\\":\\\"app_fixture\\\",\\\"app_user_id\\\":\\\"user_fixture\\\",\\\"scopes\\\":[\\\"read:profile\\\",\\\"read:workouts\\\"],\\\"duration\\\":\\\"30d\\\",\\\"purpose\\\":\\\"Weekly training summary\\\",\\\"user_intent\\\":\\\"Summarize my workouts every Sunday\\\",\\\"bounds\\\":null,\\\"session_id\\\":\\\"csess_fixture0001\\\",\\\"issued_at\\\":\\\"2026-09-19T16:59:00.000Z\\\"}\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNndSQzU1Ml9jek82NWh0dVJoMl9YeHl0WUxjNWVpUFdyMi1yYmpsRnZJVSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9\",\"authenticatorData\":\"XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAABw\",\"signature\":\"MEQCIGqNFzgvufTzP6kmm61lstOvjX-L2SiiaYHGp7vJ1BZhAiBd3Wp9fuEv_u3ZfWPb0PlH_ug0IV6b1yaMLxHKbaXjFg\"},\"uv\":true,\"verified_at\":\"2026-09-19T17:00:00.000Z\"}}\n2026-09-19T17:01:00.000000Z\n"
     },
     {
       "id": "10000000-0000-4000-8000-000000000003",
@@ -66,23 +66,23 @@
             "attestation_format": null,
             "aaguid": null
           },
-          "credential_id": "4rYKBX9MeqfW16suSmL3gQ",
-          "public_key": "pQECAyYgASFYIM4oqSAcy757OiqefGlciqcoMNIfWq2bfgZ707tnw2itIlggjolhfCDBsK-EpkFWQRDge-x6Etvr0TaKtUkNZxVpp6o",
+          "credential_id": "97NUsTaym0gwlO4a0z1mwg",
+          "public_key": "pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic",
           "challenge": "eXWR-eniS8_hhuCYO85VaRa5tLV4EwJWi4BZflP7KwI",
           "commitment_preimage": "{\"v\":4,\"app_id\":\"app_fixture\",\"app_user_id\":\"user_fixture\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"duration\":\"30d\",\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"bounds\":null,\"catalog_digest\":\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\",\"session_id\":\"csess_fixture0002\",\"issued_at\":\"2026-10-30T19:00:00.000Z\"}",
           "response": {
             "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZVhXUi1lbmlTOF9oaHVDWU84NVZhUmE1dExWNEV3SldpNEJaZmxQN0t3SSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
             "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACQ",
-            "signature": "MEUCIDxLVEDZ1bcQdPlYTQlLVmGjSrmNkkse0vejBzilo-iNAiEApht2m8o6cuUP15QmKXN0iqNUrH7MLAG0p5QHbpy6CUw"
+            "signature": "MEQCIGGtAgZPGWZgR5y9ND9fAoAYl7dBjRHqgEPelJpVbvAuAiB_S3HJziJSD6ZC-kZuf_DqPvYzzXbMoKI0R_xR49ektg"
           },
           "uv": true,
           "verified_at": "2026-09-19T17:00:00.000Z"
         }
       },
       "created_at": "2026-09-19T17:03:00.000000Z",
-      "prev_hash": "1a5b6a0cb6b59b557f0e3a3170e7f1a2ae38cbdd6a3944d4b715abde3ba1a750",
-      "row_hash": "be9710df6b03d9dccc4b634be4e37bd7386da0f6e54a1e6766c58b4e96e8b137",
-      "chain_input": "v1\n10000000-0000-4000-8000-000000000003\napp_fixture\nuser_fixture\nexternal_agent\n\npresence_verified\nuser\nlive\nv1\n{\"session_id\":\"csess_fixture0002\",\"connection_id\":\"conn_fixture0002\",\"method\":\"webauthn\",\"evidence\":{\"v\":2,\"ceremony\":\"authentication\",\"assurance\":{\"policy\":\"consumer\",\"authenticator\":\"user_verified_unattested\",\"attestation_format\":null,\"aaguid\":null},\"credential_id\":\"4rYKBX9MeqfW16suSmL3gQ\",\"public_key\":\"pQECAyYgASFYIM4oqSAcy757OiqefGlciqcoMNIfWq2bfgZ707tnw2itIlggjolhfCDBsK-EpkFWQRDge-x6Etvr0TaKtUkNZxVpp6o\",\"challenge\":\"eXWR-eniS8_hhuCYO85VaRa5tLV4EwJWi4BZflP7KwI\",\"commitment_preimage\":\"{\\\"v\\\":4,\\\"app_id\\\":\\\"app_fixture\\\",\\\"app_user_id\\\":\\\"user_fixture\\\",\\\"scopes\\\":[\\\"read:profile\\\",\\\"read:workouts\\\"],\\\"duration\\\":\\\"30d\\\",\\\"purpose\\\":\\\"Weekly training summary\\\",\\\"user_intent\\\":\\\"Summarize my workouts every Sunday\\\",\\\"bounds\\\":null,\\\"catalog_digest\\\":\\\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\\\",\\\"session_id\\\":\\\"csess_fixture0002\\\",\\\"issued_at\\\":\\\"2026-10-30T19:00:00.000Z\\\"}\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZVhXUi1lbmlTOF9oaHVDWU84NVZhUmE1dExWNEV3SldpNEJaZmxQN0t3SSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9\",\"authenticatorData\":\"XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACQ\",\"signature\":\"MEUCIDxLVEDZ1bcQdPlYTQlLVmGjSrmNkkse0vejBzilo-iNAiEApht2m8o6cuUP15QmKXN0iqNUrH7MLAG0p5QHbpy6CUw\"},\"uv\":true,\"verified_at\":\"2026-09-19T17:00:00.000Z\"}}\n2026-09-19T17:03:00.000000Z\n1a5b6a0cb6b59b557f0e3a3170e7f1a2ae38cbdd6a3944d4b715abde3ba1a750"
+      "prev_hash": "d9cb39b3991e4e540c2a96adf7ff68b800eb3d8be6ee3e0bbd6a1a67f4f36ca6",
+      "row_hash": "f0706336729d61b9c7db97d11018c8300e94566f7117e2d170f23f7c8fbbcaa6",
+      "chain_input": "v1\n10000000-0000-4000-8000-000000000003\napp_fixture\nuser_fixture\nexternal_agent\n\npresence_verified\nuser\nlive\nv1\n{\"session_id\":\"csess_fixture0002\",\"connection_id\":\"conn_fixture0002\",\"method\":\"webauthn\",\"evidence\":{\"v\":2,\"ceremony\":\"authentication\",\"assurance\":{\"policy\":\"consumer\",\"authenticator\":\"user_verified_unattested\",\"attestation_format\":null,\"aaguid\":null},\"credential_id\":\"97NUsTaym0gwlO4a0z1mwg\",\"public_key\":\"pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic\",\"challenge\":\"eXWR-eniS8_hhuCYO85VaRa5tLV4EwJWi4BZflP7KwI\",\"commitment_preimage\":\"{\\\"v\\\":4,\\\"app_id\\\":\\\"app_fixture\\\",\\\"app_user_id\\\":\\\"user_fixture\\\",\\\"scopes\\\":[\\\"read:profile\\\",\\\"read:workouts\\\"],\\\"duration\\\":\\\"30d\\\",\\\"purpose\\\":\\\"Weekly training summary\\\",\\\"user_intent\\\":\\\"Summarize my workouts every Sunday\\\",\\\"bounds\\\":null,\\\"catalog_digest\\\":\\\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\\\",\\\"session_id\\\":\\\"csess_fixture0002\\\",\\\"issued_at\\\":\\\"2026-10-30T19:00:00.000Z\\\"}\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZVhXUi1lbmlTOF9oaHVDWU84NVZhUmE1dExWNEV3SldpNEJaZmxQN0t3SSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9\",\"authenticatorData\":\"XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACQ\",\"signature\":\"MEQCIGGtAgZPGWZgR5y9ND9fAoAYl7dBjRHqgEPelJpVbvAuAiB_S3HJziJSD6ZC-kZuf_DqPvYzzXbMoKI0R_xR49ektg\"},\"uv\":true,\"verified_at\":\"2026-09-19T17:00:00.000Z\"}}\n2026-09-19T17:03:00.000000Z\nd9cb39b3991e4e540c2a96adf7ff68b800eb3d8be6ee3e0bbd6a1a67f4f36ca6"
     },
     {
       "id": "10000000-0000-4000-8000-000000000004",
@@ -127,9 +127,9 @@
         "scope_catalog_digest": "6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93"
       },
       "created_at": "2026-09-19T17:04:00.000000Z",
-      "prev_hash": "be9710df6b03d9dccc4b634be4e37bd7386da0f6e54a1e6766c58b4e96e8b137",
-      "row_hash": "8588e4b0174e4b55598de68d1f260786f7ffd80a1091dec5f817b4104f75c136",
-      "chain_input": "v1\n10000000-0000-4000-8000-000000000004\napp_fixture\nuser_fixture\nexternal_agent\n\nconnection_granted\nuser\nlive\nv1\n{\"connection_id\":\"conn_fixture0002\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"agent_label\":\"Coach\",\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"scope_catalog\":{\"v\":1,\"scopes\":[{\"name\":\"read:profile\",\"registered\":true,\"description\":\"Read your name, goals and training preferences\",\"category\":\"Profile\",\"confirm_each_time\":false,\"endpoint_map_sha256\":\"96f7de3074e987ecf7226b5e321c6f2394a10b9081289f09e7c62424117804d0\"},{\"name\":\"read:workouts\",\"registered\":true,\"description\":\"Read your logged workouts\",\"category\":\"Fitness\",\"confirm_each_time\":false,\"endpoint_map_sha256\":null}]},\"scope_catalog_digest\":\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\"}\n2026-09-19T17:04:00.000000Z\nbe9710df6b03d9dccc4b634be4e37bd7386da0f6e54a1e6766c58b4e96e8b137"
+      "prev_hash": "f0706336729d61b9c7db97d11018c8300e94566f7117e2d170f23f7c8fbbcaa6",
+      "row_hash": "4119b32889170a2f7dd442875f10b3032e79a1fcb48071ab8547dcce5f2037a0",
+      "chain_input": "v1\n10000000-0000-4000-8000-000000000004\napp_fixture\nuser_fixture\nexternal_agent\n\nconnection_granted\nuser\nlive\nv1\n{\"connection_id\":\"conn_fixture0002\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"agent_label\":\"Coach\",\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"scope_catalog\":{\"v\":1,\"scopes\":[{\"name\":\"read:profile\",\"registered\":true,\"description\":\"Read your name, goals and training preferences\",\"category\":\"Profile\",\"confirm_each_time\":false,\"endpoint_map_sha256\":\"96f7de3074e987ecf7226b5e321c6f2394a10b9081289f09e7c62424117804d0\"},{\"name\":\"read:workouts\",\"registered\":true,\"description\":\"Read your logged workouts\",\"category\":\"Fitness\",\"confirm_each_time\":false,\"endpoint_map_sha256\":null}]},\"scope_catalog_digest\":\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\"}\n2026-09-19T17:04:00.000000Z\nf0706336729d61b9c7db97d11018c8300e94566f7117e2d170f23f7c8fbbcaa6"
     },
     {
       "id": "10000000-0000-4000-8000-000000000005",
@@ -154,23 +154,23 @@
             "attestation_format": null,
             "aaguid": null
           },
-          "credential_id": "4rYKBX9MeqfW16suSmL3gQ",
-          "public_key": "pQECAyYgASFYIM4oqSAcy757OiqefGlciqcoMNIfWq2bfgZ707tnw2itIlggjolhfCDBsK-EpkFWQRDge-x6Etvr0TaKtUkNZxVpp6o",
+          "credential_id": "97NUsTaym0gwlO4a0z1mwg",
+          "public_key": "pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic",
           "challenge": "sa-gFRzK9eqmRikEOd6pPeOzeboXdBCjUFkrXR3t51g",
           "commitment_preimage": "{\"v\":5,\"app_id\":\"app_fixture\",\"app_user_id\":\"user_fixture\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"duration\":\"30d\",\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"bounds\":null,\"catalog_digest\":\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\",\"designated_agent\":{\"agent_id\":\"agt_fixture00001\",\"name\":\"Coach Assistant\"},\"session_id\":\"csess_fixture0003\",\"issued_at\":\"2026-11-05T21:00:00.000Z\"}",
           "response": {
             "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoic2EtZ0ZSeks5ZXFtUmlrRU9kNnBQZU96ZWJvWGRCQ2pVRmtyWFIzdDUxZyIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
             "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACg",
-            "signature": "MEQCIBKoUn4XgKITBwtARl5x_kdpIafddCgWtJ2JmANCxUN1AiByxwInppqb4-oV40yc3zuqYw6SmSP9chl_pWpF19mLmA"
+            "signature": "MEQCICQO-Ywpql9ymMyKAJcppTrjWaIDSAVxEEPxfcpFKcVLAiB3p-Ya02RQ8qTs_m9RMVGcc6aSH10jUuxi0Oq9RIJuKw"
           },
           "uv": true,
           "verified_at": "2026-09-19T17:00:00.000Z"
         }
       },
       "created_at": "2026-09-19T17:05:00.000000Z",
-      "prev_hash": "8588e4b0174e4b55598de68d1f260786f7ffd80a1091dec5f817b4104f75c136",
-      "row_hash": "1e3725ccf9b81ecd3ab098c28031c82b8d3840b5d6843bae36042fc1b41d057a",
-      "chain_input": "v1\n10000000-0000-4000-8000-000000000005\napp_fixture\nuser_fixture\nexternal_agent\n\npresence_verified\nuser\nlive\nv1\n{\"session_id\":\"csess_fixture0003\",\"connection_id\":\"conn_fixture0003\",\"method\":\"webauthn\",\"evidence\":{\"v\":2,\"ceremony\":\"authentication\",\"assurance\":{\"policy\":\"consumer\",\"authenticator\":\"user_verified_unattested\",\"attestation_format\":null,\"aaguid\":null},\"credential_id\":\"4rYKBX9MeqfW16suSmL3gQ\",\"public_key\":\"pQECAyYgASFYIM4oqSAcy757OiqefGlciqcoMNIfWq2bfgZ707tnw2itIlggjolhfCDBsK-EpkFWQRDge-x6Etvr0TaKtUkNZxVpp6o\",\"challenge\":\"sa-gFRzK9eqmRikEOd6pPeOzeboXdBCjUFkrXR3t51g\",\"commitment_preimage\":\"{\\\"v\\\":5,\\\"app_id\\\":\\\"app_fixture\\\",\\\"app_user_id\\\":\\\"user_fixture\\\",\\\"scopes\\\":[\\\"read:profile\\\",\\\"read:workouts\\\"],\\\"duration\\\":\\\"30d\\\",\\\"purpose\\\":\\\"Weekly training summary\\\",\\\"user_intent\\\":\\\"Summarize my workouts every Sunday\\\",\\\"bounds\\\":null,\\\"catalog_digest\\\":\\\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\\\",\\\"designated_agent\\\":{\\\"agent_id\\\":\\\"agt_fixture00001\\\",\\\"name\\\":\\\"Coach Assistant\\\"},\\\"session_id\\\":\\\"csess_fixture0003\\\",\\\"issued_at\\\":\\\"2026-11-05T21:00:00.000Z\\\"}\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoic2EtZ0ZSeks5ZXFtUmlrRU9kNnBQZU96ZWJvWGRCQ2pVRmtyWFIzdDUxZyIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9\",\"authenticatorData\":\"XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACg\",\"signature\":\"MEQCIBKoUn4XgKITBwtARl5x_kdpIafddCgWtJ2JmANCxUN1AiByxwInppqb4-oV40yc3zuqYw6SmSP9chl_pWpF19mLmA\"},\"uv\":true,\"verified_at\":\"2026-09-19T17:00:00.000Z\"}}\n2026-09-19T17:05:00.000000Z\n8588e4b0174e4b55598de68d1f260786f7ffd80a1091dec5f817b4104f75c136"
+      "prev_hash": "4119b32889170a2f7dd442875f10b3032e79a1fcb48071ab8547dcce5f2037a0",
+      "row_hash": "cb64e2d817ff145f4c6dd5b222b3ca5d2b5e936f2f5886a7a6f55f0c68756753",
+      "chain_input": "v1\n10000000-0000-4000-8000-000000000005\napp_fixture\nuser_fixture\nexternal_agent\n\npresence_verified\nuser\nlive\nv1\n{\"session_id\":\"csess_fixture0003\",\"connection_id\":\"conn_fixture0003\",\"method\":\"webauthn\",\"evidence\":{\"v\":2,\"ceremony\":\"authentication\",\"assurance\":{\"policy\":\"consumer\",\"authenticator\":\"user_verified_unattested\",\"attestation_format\":null,\"aaguid\":null},\"credential_id\":\"97NUsTaym0gwlO4a0z1mwg\",\"public_key\":\"pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic\",\"challenge\":\"sa-gFRzK9eqmRikEOd6pPeOzeboXdBCjUFkrXR3t51g\",\"commitment_preimage\":\"{\\\"v\\\":5,\\\"app_id\\\":\\\"app_fixture\\\",\\\"app_user_id\\\":\\\"user_fixture\\\",\\\"scopes\\\":[\\\"read:profile\\\",\\\"read:workouts\\\"],\\\"duration\\\":\\\"30d\\\",\\\"purpose\\\":\\\"Weekly training summary\\\",\\\"user_intent\\\":\\\"Summarize my workouts every Sunday\\\",\\\"bounds\\\":null,\\\"catalog_digest\\\":\\\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\\\",\\\"designated_agent\\\":{\\\"agent_id\\\":\\\"agt_fixture00001\\\",\\\"name\\\":\\\"Coach Assistant\\\"},\\\"session_id\\\":\\\"csess_fixture0003\\\",\\\"issued_at\\\":\\\"2026-11-05T21:00:00.000Z\\\"}\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoic2EtZ0ZSeks5ZXFtUmlrRU9kNnBQZU96ZWJvWGRCQ2pVRmtyWFIzdDUxZyIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9\",\"authenticatorData\":\"XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACg\",\"signature\":\"MEQCICQO-Ywpql9ymMyKAJcppTrjWaIDSAVxEEPxfcpFKcVLAiB3p-Ya02RQ8qTs_m9RMVGcc6aSH10jUuxi0Oq9RIJuKw\"},\"uv\":true,\"verified_at\":\"2026-09-19T17:00:00.000Z\"}}\n2026-09-19T17:05:00.000000Z\n4119b32889170a2f7dd442875f10b3032e79a1fcb48071ab8547dcce5f2037a0"
     },
     {
       "id": "10000000-0000-4000-8000-000000000006",
@@ -222,9 +222,9 @@
         "scope_catalog_digest": "6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93"
       },
       "created_at": "2026-09-19T17:06:00.000000Z",
-      "prev_hash": "1e3725ccf9b81ecd3ab098c28031c82b8d3840b5d6843bae36042fc1b41d057a",
-      "row_hash": "c255d5c153456f831f1914b60d95216526310e2b27e1f157a5a25eea4de5eaa1",
-      "chain_input": "v1\n10000000-0000-4000-8000-000000000006\napp_fixture\nuser_fixture\nexternal_agent\n\nconnection_granted\nuser\nlive\nv1\n{\"connection_id\":\"conn_fixture0003\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"agent_label\":\"Coach Assistant 2.1\",\"designated_agent\":{\"v\":1,\"source\":\"user_declared\",\"agent_id\":\"agt_fixture00001\",\"name\":\"Coach Assistant\"},\"agent_label_match\":\"match\",\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"scope_catalog\":{\"v\":1,\"scopes\":[{\"name\":\"read:profile\",\"registered\":true,\"description\":\"Read your name, goals and training preferences\",\"category\":\"Profile\",\"confirm_each_time\":false,\"endpoint_map_sha256\":\"96f7de3074e987ecf7226b5e321c6f2394a10b9081289f09e7c62424117804d0\"},{\"name\":\"read:workouts\",\"registered\":true,\"description\":\"Read your logged workouts\",\"category\":\"Fitness\",\"confirm_each_time\":false,\"endpoint_map_sha256\":null}]},\"scope_catalog_digest\":\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\"}\n2026-09-19T17:06:00.000000Z\n1e3725ccf9b81ecd3ab098c28031c82b8d3840b5d6843bae36042fc1b41d057a"
+      "prev_hash": "cb64e2d817ff145f4c6dd5b222b3ca5d2b5e936f2f5886a7a6f55f0c68756753",
+      "row_hash": "9bc19077ec97b34b5b7e509b70981e2eaa732dc7fffa5936f8db6ca3d99d2e3b",
+      "chain_input": "v1\n10000000-0000-4000-8000-000000000006\napp_fixture\nuser_fixture\nexternal_agent\n\nconnection_granted\nuser\nlive\nv1\n{\"connection_id\":\"conn_fixture0003\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"agent_label\":\"Coach Assistant 2.1\",\"designated_agent\":{\"v\":1,\"source\":\"user_declared\",\"agent_id\":\"agt_fixture00001\",\"name\":\"Coach Assistant\"},\"agent_label_match\":\"match\",\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"scope_catalog\":{\"v\":1,\"scopes\":[{\"name\":\"read:profile\",\"registered\":true,\"description\":\"Read your name, goals and training preferences\",\"category\":\"Profile\",\"confirm_each_time\":false,\"endpoint_map_sha256\":\"96f7de3074e987ecf7226b5e321c6f2394a10b9081289f09e7c62424117804d0\"},{\"name\":\"read:workouts\",\"registered\":true,\"description\":\"Read your logged workouts\",\"category\":\"Fitness\",\"confirm_each_time\":false,\"endpoint_map_sha256\":null}]},\"scope_catalog_digest\":\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\"}\n2026-09-19T17:06:00.000000Z\ncb64e2d817ff145f4c6dd5b222b3ca5d2b5e936f2f5886a7a6f55f0c68756753"
     },
     {
       "id": "10000000-0000-4000-8000-000000000007",
@@ -268,23 +268,23 @@
             "attestation_format": null,
             "aaguid": null
           },
-          "credential_id": "4rYKBX9MeqfW16suSmL3gQ",
-          "public_key": "pQECAyYgASFYIM4oqSAcy757OiqefGlciqcoMNIfWq2bfgZ707tnw2itIlggjolhfCDBsK-EpkFWQRDge-x6Etvr0TaKtUkNZxVpp6o",
+          "credential_id": "97NUsTaym0gwlO4a0z1mwg",
+          "public_key": "pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic",
           "challenge": "38VYLVWHIYLVHqvWToXPVctxU2C_pVYu1sllpb4Hnkk",
           "commitment_preimage": "{\"v\":1,\"kind\":\"action_confirmation\",\"app_id\":\"app_fixture\",\"connection_id\":\"conn_fixture0001\",\"app_user_id\":\"user_fixture\",\"scope\":\"manage:subscription\",\"method\":\"POST\",\"endpoint\":\"/api/recurring-payments/subscribe-to-trainer\",\"request_digest\":\"95b4a6b419bd218ff2b3fd966526ff0c1299e182200c76e463587590f4ba5c74\",\"summary\":\"Subscribe to Alex, $50/month\",\"session_id\":\"asess_fixture0001\",\"issued_at\":\"2026-09-19T17:05:00.000Z\"}",
           "response": {
             "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMzhWWUxWV0hJWUxWSHF2V1RvWFBWY3R4VTJDX3BWWXUxc2xscGI0SG5rayIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
             "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACA",
-            "signature": "MEQCICDXZ9c2QzprnP2PkXQmFARpoZEmF_ftHo2voTOpYM5SAiABOmCOwLQk0foWBhA0uxOujTNEsWwq90A5EY9CPl82_A"
+            "signature": "MEYCIQCDYH_Fp9gwAuYh98ekbxQnCFh_4pQfhU9JTi5zT0XKRQIhAIx8YNc0mMANrj5Ex9y7O-fOJG9r76jif5KkX9hZrQfM"
           },
           "uv": true,
           "verified_at": "2026-09-19T17:00:00.000Z"
         }
       },
       "created_at": "2026-09-19T17:08:00.000000Z",
-      "prev_hash": "c255d5c153456f831f1914b60d95216526310e2b27e1f157a5a25eea4de5eaa1",
-      "row_hash": "ab67cf1a6990a989f3e6d409ba87d5ae3c4771945060cfe913fb9c9025940161",
-      "chain_input": "v1\n10000000-0000-4000-8000-000000000008\napp_fixture\nuser_fixture\nexternal_agent\n\npresence_verified_action\nuser\nlive\nv1\n{\"session_id\":\"asess_fixture0001\",\"connection_id\":\"conn_fixture0001\",\"scope\":\"manage:subscription\",\"evidence\":{\"v\":2,\"ceremony\":\"authentication\",\"assurance\":{\"policy\":\"consumer\",\"authenticator\":\"user_verified_unattested\",\"attestation_format\":null,\"aaguid\":null},\"credential_id\":\"4rYKBX9MeqfW16suSmL3gQ\",\"public_key\":\"pQECAyYgASFYIM4oqSAcy757OiqefGlciqcoMNIfWq2bfgZ707tnw2itIlggjolhfCDBsK-EpkFWQRDge-x6Etvr0TaKtUkNZxVpp6o\",\"challenge\":\"38VYLVWHIYLVHqvWToXPVctxU2C_pVYu1sllpb4Hnkk\",\"commitment_preimage\":\"{\\\"v\\\":1,\\\"kind\\\":\\\"action_confirmation\\\",\\\"app_id\\\":\\\"app_fixture\\\",\\\"connection_id\\\":\\\"conn_fixture0001\\\",\\\"app_user_id\\\":\\\"user_fixture\\\",\\\"scope\\\":\\\"manage:subscription\\\",\\\"method\\\":\\\"POST\\\",\\\"endpoint\\\":\\\"/api/recurring-payments/subscribe-to-trainer\\\",\\\"request_digest\\\":\\\"95b4a6b419bd218ff2b3fd966526ff0c1299e182200c76e463587590f4ba5c74\\\",\\\"summary\\\":\\\"Subscribe to Alex, $50/month\\\",\\\"session_id\\\":\\\"asess_fixture0001\\\",\\\"issued_at\\\":\\\"2026-09-19T17:05:00.000Z\\\"}\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMzhWWUxWV0hJWUxWSHF2V1RvWFBWY3R4VTJDX3BWWXUxc2xscGI0SG5rayIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9\",\"authenticatorData\":\"XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACA\",\"signature\":\"MEQCICDXZ9c2QzprnP2PkXQmFARpoZEmF_ftHo2voTOpYM5SAiABOmCOwLQk0foWBhA0uxOujTNEsWwq90A5EY9CPl82_A\"},\"uv\":true,\"verified_at\":\"2026-09-19T17:00:00.000Z\"}}\n2026-09-19T17:08:00.000000Z\nc255d5c153456f831f1914b60d95216526310e2b27e1f157a5a25eea4de5eaa1"
+      "prev_hash": "9bc19077ec97b34b5b7e509b70981e2eaa732dc7fffa5936f8db6ca3d99d2e3b",
+      "row_hash": "d220dd64b530fa22781f3b6a760bb3660466df5bdcffdaeff5bbb04a97c959e1",
+      "chain_input": "v1\n10000000-0000-4000-8000-000000000008\napp_fixture\nuser_fixture\nexternal_agent\n\npresence_verified_action\nuser\nlive\nv1\n{\"session_id\":\"asess_fixture0001\",\"connection_id\":\"conn_fixture0001\",\"scope\":\"manage:subscription\",\"evidence\":{\"v\":2,\"ceremony\":\"authentication\",\"assurance\":{\"policy\":\"consumer\",\"authenticator\":\"user_verified_unattested\",\"attestation_format\":null,\"aaguid\":null},\"credential_id\":\"97NUsTaym0gwlO4a0z1mwg\",\"public_key\":\"pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic\",\"challenge\":\"38VYLVWHIYLVHqvWToXPVctxU2C_pVYu1sllpb4Hnkk\",\"commitment_preimage\":\"{\\\"v\\\":1,\\\"kind\\\":\\\"action_confirmation\\\",\\\"app_id\\\":\\\"app_fixture\\\",\\\"connection_id\\\":\\\"conn_fixture0001\\\",\\\"app_user_id\\\":\\\"user_fixture\\\",\\\"scope\\\":\\\"manage:subscription\\\",\\\"method\\\":\\\"POST\\\",\\\"endpoint\\\":\\\"/api/recurring-payments/subscribe-to-trainer\\\",\\\"request_digest\\\":\\\"95b4a6b419bd218ff2b3fd966526ff0c1299e182200c76e463587590f4ba5c74\\\",\\\"summary\\\":\\\"Subscribe to Alex, $50/month\\\",\\\"session_id\\\":\\\"asess_fixture0001\\\",\\\"issued_at\\\":\\\"2026-09-19T17:05:00.000Z\\\"}\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMzhWWUxWV0hJWUxWSHF2V1RvWFBWY3R4VTJDX3BWWXUxc2xscGI0SG5rayIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9\",\"authenticatorData\":\"XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACA\",\"signature\":\"MEYCIQCDYH_Fp9gwAuYh98ekbxQnCFh_4pQfhU9JTi5zT0XKRQIhAIx8YNc0mMANrj5Ex9y7O-fOJG9r76jif5KkX9hZrQfM\"},\"uv\":true,\"verified_at\":\"2026-09-19T17:00:00.000Z\"}}\n2026-09-19T17:08:00.000000Z\n9bc19077ec97b34b5b7e509b70981e2eaa732dc7fffa5936f8db6ca3d99d2e3b"
     },
     {
       "id": "10000000-0000-4000-8000-000000000009",
@@ -320,9 +320,9 @@
         "reason": "user_revoked"
       },
       "created_at": "2026-09-19T17:00:00.000000Z",
-      "prev_hash": "ab67cf1a6990a989f3e6d409ba87d5ae3c4771945060cfe913fb9c9025940161",
-      "row_hash": "8a54297c3379d699ab008cd8e86a44b20127f1ef4549899606d868e124aa8d6d",
-      "chain_input": "v1\n10000000-0000-4000-8000-000000000010\napp_fixture\nuser_fixture\nexternal_agent\n\nconnection_revoked\nuser\nlive\nv1\n{\"connection_id\":\"conn_fixture0001\",\"reason\":\"user_revoked\"}\n2026-09-19T17:00:00.000000Z\nab67cf1a6990a989f3e6d409ba87d5ae3c4771945060cfe913fb9c9025940161"
+      "prev_hash": "d220dd64b530fa22781f3b6a760bb3660466df5bdcffdaeff5bbb04a97c959e1",
+      "row_hash": "1f8eb7bad106288c238e6bc405f1d133423f5e723547e575f39ca96d104ac57a",
+      "chain_input": "v1\n10000000-0000-4000-8000-000000000010\napp_fixture\nuser_fixture\nexternal_agent\n\nconnection_revoked\nuser\nlive\nv1\n{\"connection_id\":\"conn_fixture0001\",\"reason\":\"user_revoked\"}\n2026-09-19T17:00:00.000000Z\nd220dd64b530fa22781f3b6a760bb3660466df5bdcffdaeff5bbb04a97c959e1"
     }
   ],
   "count": 9,
