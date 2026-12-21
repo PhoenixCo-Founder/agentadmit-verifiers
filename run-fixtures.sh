@@ -9,6 +9,12 @@ expect() { # expect <0|1> <description> <command...>
   if "$@" >/tmp/agentadmit-verifiers-out.txt 2>&1; then got=0; else got=$?; fi
   if [ "$got" -eq "$want" ]; then echo "ok    exit=$got  $desc"; else echo "WRONG exit=$got (wanted $want)  $desc"; cat /tmp/agentadmit-verifiers-out.txt; fail=1; fi
 }
+says() { # says <fixed text> <description>: the last command's output holds the text
+  if grep -qF -- "$1" /tmp/agentadmit-verifiers-out.txt; then echo "ok    output  $2"; else echo "WRONG output lacks: $1  ($2)"; cat /tmp/agentadmit-verifiers-out.txt; fail=1; fi
+}
+lacks() { # lacks <fixed text> <description>: the last command's output does not hold the text
+  if grep -qF -- "$1" /tmp/agentadmit-verifiers-out.txt; then echo "WRONG output holds: $1  ($2)"; cat /tmp/agentadmit-verifiers-out.txt; fail=1; else echo "ok    output  $2"; fi
+}
 expect 0 "audit chain: valid from genesis"            python3 verify_audit_chain.py fixtures/audit-export-valid.json
 expect 0 "audit chain: anchored start reported"        python3 verify_audit_chain.py fixtures/audit-export-anchored.json
 expect 1 "audit chain: deleted middle row detected"    python3 verify_audit_chain.py fixtures/audit-export-deleted-row.json
@@ -59,7 +65,15 @@ expect 0 "evidence: v6 grant, designated model bound"     node verify-consent-ev
 expect 1 "evidence: record names a different model"       node verify-consent-evidence.mjs fixtures/evidence-designated-model-changed.json
 expect 0 "evidence: action confirmation (bare object)" node verify-consent-evidence.mjs fixtures/evidence-action-confirmation.json --expect '{"scope":"manage:subscription","method":"POST"}'
 expect 0 "evidence: v2 action, amount/currency/payee bound" node verify-consent-evidence.mjs fixtures/evidence-action-confirmation-v2.json --expect '{"amount":"50.00","currency":"USD","payee":"Alex Rivera Coaching"}'
+says "INFO  amount, currency and payee signed as the app reported them" "v2 action: money printed as signed when every check passed"
 expect 1 "evidence: v2 action, different amount detected" node verify-consent-evidence.mjs fixtures/evidence-action-confirmation-v2.json --expect '{"amount":"60.00"}'
+says "NOT proven signed" "v2 action, a check failed: money not printed as signed"
+expect 1 "evidence: v2 action without a payee key refused" node verify-consent-evidence.mjs fixtures/evidence-action-v2-no-payee-key.json
+says "FAIL  action commitment shape matches its version" "v2 without payee key: refused by the shape check"
+says "PASS  ECDSA P-256 signature verifies with the recorded public key" "v2 without payee key: signature itself valid (shape check isolated)"
+lacks "signed as the app reported them" "v2 without payee key: money not printed as signed"
+expect 1 "evidence: v1 action carrying an amount refused" node verify-consent-evidence.mjs fixtures/evidence-action-v1-with-amount.json
+says "FAIL  action commitment shape matches its version" "v1 with amount: refused by the shape check"
 expect 0 "evidence: every ceremony in a consent export" node verify-consent-evidence.mjs fixtures/consent-export-valid.json
 expect 1 "evidence: preimage altered after signing"    node verify-consent-evidence.mjs fixtures/evidence-tampered.json
 expect 1 "evidence: --expect mismatch detected"        node verify-consent-evidence.mjs fixtures/evidence-action-confirmation.json --expect '{"summary":"Subscribe to Alex, $5,000/month"}'

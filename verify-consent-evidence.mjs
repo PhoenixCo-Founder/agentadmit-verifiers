@@ -151,9 +151,6 @@ function verifyEvidence(ev, ctx = {}) {
       ? moneyKeys.every((k) => !(k in pre))
       : pre.v === 2 && typeof pre.amount === 'string' && typeof pre.currency === 'string' && 'payee' in pre && (pre.payee === null || typeof pre.payee === 'string');
     check('action commitment shape matches its version (v1: no amount; v2: amount, currency, payee)', shapeOk, `v=${pre.v}`);
-    if (pre.v === 2 && shapeOk) {
-      check('amount, currency and payee signed as the app reported them', true, `amount=${JSON.stringify(pre.amount)} currency=${JSON.stringify(pre.currency)} payee=${JSON.stringify(pre.payee)} (informational; compare with --expect)`);
-    }
   }
   if (ctx.sessionPreimage !== undefined) check('evidence preimage == stored commitment preimage', preimage === ctx.sessionPreimage);
   if (ctx.commitmentSha256) check('commitment.sha256 == SHA-256(preimage)', sha256(Buffer.from(preimage ?? '', 'utf8')).toString('hex') === ctx.commitmentSha256);
@@ -357,12 +354,22 @@ for (const t of targets) {
   const pass = results.filter((r) => r[0]).length;
   console.log(`== ${t.label}  (${kind})`);
   for (const [ok, name, detail] of results) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`);
+  const allOk = pass === results.length;
   if (pre) {
+    // "signed" only when every check passed on an assertion record; otherwise
+    // these are the values the record holds, nothing more.
+    const proven = allOk && !legacyRegistration;
     const shown = Object.fromEntries(Object.entries(pre).filter(([k]) => !['v', 'kind'].includes(k)));
-    console.log('signed commitment:', JSON.stringify(shown));
+    console.log(proven ? 'signed commitment:' : 'commitment in the record (NOT proven signed):', JSON.stringify(shown));
+    if (kind === 'action_confirmation' && pre.v === 2) {
+      const money = `amount=${JSON.stringify(pre.amount)} currency=${JSON.stringify(pre.currency)} payee=${JSON.stringify(pre.payee)}`;
+      console.log(proven
+        ? `INFO  amount, currency and payee signed as the app reported them: ${money} (compare with --expect)`
+        : `INFO  amount, currency and payee as recorded, NOT proven signed (a check failed or the record carries no assertion signature): ${money}`);
+    }
   }
-  console.log(`${pass}/${results.length} ${pass === results.length ? 'PASS' : 'FAIL'}\n`);
-  if (pass !== results.length) allPass = false;
+  console.log(`${pass}/${results.length} ${allOk ? 'PASS' : 'FAIL'}\n`);
+  if (!allOk) allPass = false;
 }
 if (allPass && anyLegacy) console.log(`EVIDENCE CHECKED - ${targets.length} record(s); at least one is legacy registration-only evidence (commitment-bound, unsigned)`);
 else console.log(allPass ? `EVIDENCE VALID - ${targets.length} ceremony record(s) verified offline` : 'EVIDENCE INVALID - at least one check failed');

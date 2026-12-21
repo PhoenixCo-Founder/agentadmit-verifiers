@@ -68,7 +68,7 @@ const credentialId = b64u(crypto.randomBytes(16));
 
 /** Sign a commitment preimage exactly the way a user-verified WebAuthn
  *  assertion over the hosted page would. */
-function assertion(preimage, counter) {
+function assertion(preimage, counter, verifiedAt = '2026-09-19T17:00:00.000Z') {
   const challenge = b64u(sha256(Buffer.from(preimage, 'utf8')));
   const clientData = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge, origin: ORIGIN, crossOrigin: false }), 'utf8');
   const authData = Buffer.alloc(37);
@@ -86,7 +86,7 @@ function assertion(preimage, counter) {
     commitment_preimage: preimage,
     response: { clientDataJSON: b64u(clientData), authenticatorData: b64u(authData), signature: b64u(signature) },
     uv: true,
-    verified_at: '2026-09-19T17:00:00.000Z',
+    verified_at: verifiedAt,
   };
 }
 
@@ -193,7 +193,11 @@ const actionPreimageV2 = '{' + [
   '"session_id":"asess_fixture0002"',
   '"issued_at":"2026-12-20T19:05:00.000Z"',
 ].join(',') + '}';
-const actionEvidenceV2 = assertion(actionPreimageV2, 12);
+const actionEvidenceV2 = assertion(actionPreimageV2, 12, '2026-12-20T19:05:30.000Z');
+// Validly signed records whose commitment does not have its version's shape:
+// the verifier must refuse them by the shape check, not by the signature.
+const actionEvidenceV2NoPayeeKey = assertion(actionPreimageV2.replace(',"payee":"Alex Rivera Coaching"', ''), 13, '2026-12-20T19:05:30.000Z');
+const actionEvidenceV1WithAmount = assertion(actionPreimageV2.replace('"v":2', '"v":1'), 14, '2026-12-20T19:05:30.000Z');
 
 // ---------- audit export (per-call chain, migration 057 shape) ----------
 function auditRows(n, { anchor = '', app = 'app_fixture', env = 'live' } = {}) {
@@ -270,6 +274,8 @@ write('evidence-consent-grant.json', {
 });
 write('evidence-action-confirmation.json', actionEvidence);
 write('evidence-action-confirmation-v2.json', actionEvidenceV2);
+write('evidence-action-v2-no-payee-key.json', actionEvidenceV2NoPayeeKey);
+write('evidence-action-v1-with-amount.json', actionEvidenceV1WithAmount);
 {
   const body = {
     connection_id: 'conn_fixture0002',

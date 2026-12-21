@@ -78,14 +78,14 @@
       "attestation_format": null,
       "aaguid": null
     },
-    "credential_id": "OL3dfTsilX2B7u5U69To4A",
-    "public_key": "pQECAyYgASFYIEjNGNX8CWOLHYAWslkESwT-wvhvEJ1xpQKmRNmmU6N7Ilggt2IbH1adiJR9WAaEgoHOxiwHjVGSFhy63Cgth99h2CE",
+    "credential_id": "97NUsTaym0gwlO4a0z1mwg",
+    "public_key": "pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic",
     "challenge": "-sDZ6VvOSM-WQCWD4H7nakLiIHkaGYg3xlLnXFDO7yI",
     "commitment_preimage": "{\"v\":6,\"app_id\":\"app_fixture\",\"app_user_id\":\"user_fixture\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"duration\":\"30d\",\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"bounds\":null,\"catalog_digest\":\"6f002d84101086b5af9f1bd7e9ef83de01a8de515027d58d664e7aa345db2f93\",\"designated_agent\":{\"agent_id\":\"agt_fixture00001\",\"name\":\"Coach Assistant\"},\"designated_model\":{\"model_id\":\"agt_fixturemodel1\",\"name\":\"Claude (Anthropic)\"},\"session_id\":\"csess_fixture0004\",\"issued_at\":\"2026-11-05T21:00:00.000Z\"}",
     "response": {
       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiLXNEWjZWdk9TTS1XUUNXRDRIN25ha0xpSUhrYUdZZzN4bExuWEZETzd5SSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
       "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACw",
-      "signature": "MEQCIERRvTK_DMIwYqdgE3pA4TR1OAPL0y_QN7imazXuyH1FAiAc5TEUK4k2QprydbUQAWDTt4Fi7ANP4h8NOOb9lauCmg"
+      "signature": "MEUCIQC8EoXx9im8eXecRbnCMFrjkO09He8BOXlOvfebShjINQIga9pkPRmU6JVSPCIUYUVN_Dc00awszv0wZHrumPbWf-I"
     },
     "uv": true,
     "verified_at": "2026-09-19T17:00:00.000Z"

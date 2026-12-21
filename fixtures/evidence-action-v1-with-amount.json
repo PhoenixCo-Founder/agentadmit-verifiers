@@ -1,0 +1,21 @@
+{
+  "v": 2,
+  "ceremony": "authentication",
+  "assurance": {
+    "policy": "consumer",
+    "authenticator": "user_verified_unattested",
+    "attestation_format": null,
+    "aaguid": null
+  },
+  "credential_id": "97NUsTaym0gwlO4a0z1mwg",
+  "public_key": "pQECAyYgASFYICeEoVsmzQTraFgZ6q7YDIJl3W6q1BlbslpvhdwIAvbrIlgg9ifAA-41Mffsqw0vQQfyW_tCM9ZmqkCy3LQRsAfzcic",
+  "challenge": "WjNek6gLPS_WiogjpjV0m78gyp5d0QZaLBvrsicAbAM",
+  "commitment_preimage": "{\"v\":1,\"kind\":\"action_confirmation\",\"app_id\":\"app_fixture\",\"connection_id\":\"conn_fixture0001\",\"app_user_id\":\"user_fixture\",\"scope\":\"manage:subscription\",\"method\":\"POST\",\"endpoint\":\"/api/recurring-payments/subscribe-to-trainer\",\"request_digest\":\"710f367f52e0129262fea9da1b59ed82166e8d2303614481cdec3cc56b0c907c\",\"summary\":\"Subscribe to Alex, monthly coaching\",\"amount\":\"50.00\",\"currency\":\"USD\",\"payee\":\"Alex Rivera Coaching\",\"session_id\":\"asess_fixture0002\",\"issued_at\":\"2026-12-20T19:05:00.000Z\"}",
+  "response": {
+    "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV2pOZWs2Z0xQU19XaW9nanBqVjBtNzhneXA1ZDBRWmFMQnZyc2ljQWJBTSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+    "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAADg",
+    "signature": "MEQCIBgzWQ7dR0BZXxjrakhKnvFfjKulzoOWS-_17gXbWrC4AiBwKPjfqsicccQVaS-7gq4qXye0iF-1O-veNwhqcD9WZw"
+  },
+  "uv": true,
+  "verified_at": "2026-12-20T19:05:30.000Z"
+}
