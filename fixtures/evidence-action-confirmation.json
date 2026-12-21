@@ -7,14 +7,14 @@
     "attestation_format": null,
     "aaguid": null
   },
-  "credential_id": "4rYKBX9MeqfW16suSmL3gQ",
-  "public_key": "pQECAyYgASFYIM4oqSAcy757OiqefGlciqcoMNIfWq2bfgZ707tnw2itIlggjolhfCDBsK-EpkFWQRDge-x6Etvr0TaKtUkNZxVpp6o",
+  "credential_id": "OL3dfTsilX2B7u5U69To4A",
+  "public_key": "pQECAyYgASFYIEjNGNX8CWOLHYAWslkESwT-wvhvEJ1xpQKmRNmmU6N7Ilggt2IbH1adiJR9WAaEgoHOxiwHjVGSFhy63Cgth99h2CE",
   "challenge": "38VYLVWHIYLVHqvWToXPVctxU2C_pVYu1sllpb4Hnkk",
   "commitment_preimage": "{\"v\":1,\"kind\":\"action_confirmation\",\"app_id\":\"app_fixture\",\"connection_id\":\"conn_fixture0001\",\"app_user_id\":\"user_fixture\",\"scope\":\"manage:subscription\",\"method\":\"POST\",\"endpoint\":\"/api/recurring-payments/subscribe-to-trainer\",\"request_digest\":\"95b4a6b419bd218ff2b3fd966526ff0c1299e182200c76e463587590f4ba5c74\",\"summary\":\"Subscribe to Alex, $50/month\",\"session_id\":\"asess_fixture0001\",\"issued_at\":\"2026-09-19T17:05:00.000Z\"}",
   "response": {
     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMzhWWUxWV0hJWUxWSHF2V1RvWFBWY3R4VTJDX3BWWXUxc2xscGI0SG5rayIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
     "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACA",
-    "signature": "MEQCICDXZ9c2QzprnP2PkXQmFARpoZEmF_ftHo2voTOpYM5SAiABOmCOwLQk0foWBhA0uxOujTNEsWwq90A5EY9CPl82_A"
+    "signature": "MEYCIQDSRZuvBseXLuX3PPvLhnJ-GCnsF9At8bjqQ32uUoTYmAIhAJ1TUz9vdFSVut8rPIGn-uDWppPNLk3q5bqHI72-om1g"
   },
   "uv": true,
   "verified_at": "2026-09-19T17:00:00.000Z"

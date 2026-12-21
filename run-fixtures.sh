@@ -58,6 +58,8 @@ expect 1 "evidence: record names a different agent"       node verify-consent-ev
 expect 0 "evidence: v6 grant, designated model bound"     node verify-consent-evidence.mjs fixtures/evidence-consent-grant-v6.json --expect '{"designated_model":{"model_id":"agt_fixturemodel1","name":"Claude (Anthropic)"}}'
 expect 1 "evidence: record names a different model"       node verify-consent-evidence.mjs fixtures/evidence-designated-model-changed.json
 expect 0 "evidence: action confirmation (bare object)" node verify-consent-evidence.mjs fixtures/evidence-action-confirmation.json --expect '{"scope":"manage:subscription","method":"POST"}'
+expect 0 "evidence: v2 action, amount/currency/payee bound" node verify-consent-evidence.mjs fixtures/evidence-action-confirmation-v2.json --expect '{"amount":"50.00","currency":"USD","payee":"Alex Rivera Coaching"}'
+expect 1 "evidence: v2 action, different amount detected" node verify-consent-evidence.mjs fixtures/evidence-action-confirmation-v2.json --expect '{"amount":"60.00"}'
 expect 0 "evidence: every ceremony in a consent export" node verify-consent-evidence.mjs fixtures/consent-export-valid.json
 expect 1 "evidence: preimage altered after signing"    node verify-consent-evidence.mjs fixtures/evidence-tampered.json
 expect 1 "evidence: --expect mismatch detected"        node verify-consent-evidence.mjs fixtures/evidence-action-confirmation.json --expect '{"summary":"Subscribe to Alex, $5,000/month"}'
