@@ -1,0 +1,391 @@
+#!/usr/bin/env node
+/**
+ * verify-revocation-summary.mjs — offline verifier for AgentAdmit signed
+ * revocation summaries. Plain Node.js crypto, no dependencies, no network.
+ *
+ * A revocation summary is a signed file, made on request, of what one app's
+ * check records show around the revoke of one connection: the last allowed
+ * check before it, the allowed checks under way when it landed, what the app
+ * reported about them, the allowed checks nobody reported on, and the checks
+ * refused since (FORMATS.md section 8).
+ *
+ * Usage:
+ *   node verify-revocation-summary.mjs <summary> (--public-key key.pem | --keys signing-keys.json)
+ *        [--audit audit-export.json ...] [--ledger consent-export.json]
+ *        [--expect '<json>'] [--issuer https://agentadmit.com]
+ *
+ * <summary> may be (use - for stdin):
+ *   - the compact summary itself (the .jwt file the dashboard saves)
+ *   - the answer of GET /api/v1/connections/{connection_id}/revocation-summary
+ *
+ * --keys takes the body of GET /api/v1/apps/{app_id}/signing-keys (public,
+ * no sign-in); --public-key takes one RSA public key in PEM form instead.
+ *
+ * --audit takes the body of GET /api/v1/audit/export (JSON; give the flag
+ * once per page). The verifier then sorts this connection's rows into the
+ * file's groups again, from the hashed chain_input of each row, and compares
+ * every count and every listed row. A file that claims fewer checks than the
+ * export holds fails, and so does one that claims more. Rows stored after the
+ * chain head the file names are left out: the file could not know them.
+ *
+ * --ledger takes the body of GET /api/v1/consent/export and compares the
+ * revoke's own row (time, who revoked, connection) with the file.
+ *
+ * --expect binds the file to what you already know. Every key must equal the
+ * same top-level claim.
+ *
+ * Ceiling, stated plainly: a pass proves the app's signing key signed this
+ * account of the records, and (with --audit) that the export agrees with it.
+ * It does not prove the agent stopped. A row is a check at this one app; an
+ * outcome is what the app reported.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+
+const TYP = 'agentadmit-revocation-summary+jwt';
+const TYPE = 'agentadmit.revocation_summary.v1';
+const REVOKED_BY = ['app_api_key', 'owner_dashboard', 'user_at_consent_page', 'kill_switch', 'not_recorded'];
+const OUTCOMES = ['executed', 'failed', 'unknown'];
+const ALLOWED = ['success', 'test'];
+
+// ---- arguments ----
+const usage = 'usage: node verify-revocation-summary.mjs <summary|-> (--public-key key.pem | --keys signing-keys.json) [--audit audit-export.json ...] [--ledger consent-export.json] [--expect json] [--issuer url]';
+function unusable(message) { console.error(message); process.exit(2); }
+const opts = { '--audit': [] };
+let src = null;
+for (let args = process.argv.slice(2), i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (['--public-key', '--keys', '--ledger', '--expect', '--issuer', '--audit'].includes(a)) {
+    const value = args[++i];
+    if (value === undefined) unusable(`${a} needs a value\n${usage}`);
+    if (a === '--audit') opts[a].push(value); else opts[a] = value;
+  } else if (a.startsWith('--') || src !== null) unusable(`unexpected argument ${a}\n${usage}`);
+  else src = a;
+}
+if (!src || (!opts['--public-key'] && !opts['--keys'])) unusable(usage);
+function readJson(file, what) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return unusable(`${what}: ${file} is not readable JSON (${e.message})`); }
+}
+
+const fails = [];
+const notes = [];
+const check = (ok, message) => { if (!ok) fails.push(message); return !!ok; };
+const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+
+function finish(claims, checked) {
+  const label = claims?.connection_id ?? 'summary';
+  for (const n of notes) console.log(`note: ${label}: ${n}`);
+  if (fails.length) {
+    console.log(`FAIL: ${label}`);
+    for (const f of fails) console.log(`  - ${f}`);
+  } else {
+    const { before, order_not_known: unknown, at_or_after: late } = claims.allowed;
+    console.log(`PASS: ${label}: signed summary for app ${claims.app_id} (${claims.environment}), made ${claims.made_at}; ${checked}`);
+    console.log(`  revoked at ${claims.revoke.revoked_at}, by ${claims.revoke.revoked_by}${claims.revoke.pending_exchange ? ', before the agent exchanged its one-time token' : ''}`);
+    console.log(`  allowed checks before the revoke: ${before.count}${before.last ? `, the last at ${before.last.at}` : ''}`);
+    console.log(`    outcome reported by the app after the revoke: ${before.reported_after_revoke.count}`);
+    console.log(`    unresolved (no outcome reported): ${before.unresolved.count}, and ${before.unresolved.named_no_scope} more that named no scope`);
+    if (unknown.count) console.log(`  allowed checks whose order to the revoke is not known: ${unknown.count}, unresolved ${unknown.unresolved}`);
+    console.log(`  allowed checks dated at or after the revoke: ${late.count}, unresolved ${late.unresolved}`);
+    console.log(`  refused checks after the revoke: ${claims.refused_after.count}${claims.refused_after.by_reason.map((g) => `; ${g.reason} ${g.count}, last at ${g.last.at}`).join('')}`);
+    if (claims.other_rows_after) console.log(`  other rows after the revoke, not classified by the file: ${claims.other_rows_after}`);
+    console.log('  limits the file states about itself:');
+    for (const l of claims.limits) console.log(`    - ${l}`);
+  }
+  console.log('Ceiling: this is a signed account of one app\'s check records around a revoke, not proof the agent stopped; outcomes are reported by the app.');
+  process.exit(fails.length ? 1 : 0);
+}
+
+// ---- the file ----
+let raw;
+try { raw = fs.readFileSync(src === '-' ? 0 : src, 'utf8').trim(); } catch (e) { unusable(`cannot read ${src}: ${e.message}`); }
+let answerConnection = null;
+if (raw.startsWith('{')) {
+  let body;
+  try { body = JSON.parse(raw); } catch { unusable('the input is neither a compact JWS nor JSON'); }
+  if (typeof body.revocation_summary !== 'string') unusable(`no revocation_summary in the input${body.error ? ` (the service answered ${body.error})` : ''}`);
+  answerConnection = body.connection_id ?? null;
+  raw = body.revocation_summary;
+}
+const parts = raw.split('.');
+let header, claims;
+try {
+  if (parts.length !== 3) throw new Error();
+  header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+  claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  if (!header || !claims || typeof header !== 'object' || typeof claims !== 'object') throw new Error();
+} catch { unusable('not a compact JWS with a JSON header and payload'); }
+
+// ---- signature ----
+check(header.alg === 'RS256', `header alg is ${JSON.stringify(header.alg)}, expected "RS256"`);
+check(header.typ === TYP, `header typ is ${JSON.stringify(header.typ)}, expected "${TYP}" (an access token, a receipt or another JWT is not a summary)`);
+check(typeof header.kid === 'string' && header.kid, 'header has no kid');
+let key = null;
+if (opts['--public-key']) {
+  try { key = crypto.createPublicKey(fs.readFileSync(opts['--public-key'], 'utf8')); } catch (e) { unusable(`--public-key: ${e.message}`); }
+} else {
+  const set = readJson(opts['--keys'], '--keys');
+  const list = Array.isArray(set) ? set : set?.keys;
+  if (!Array.isArray(list)) unusable('--keys: expected { keys: [...] } (GET /api/v1/apps/{app_id}/signing-keys)');
+  const k = list.find((x) => x.kid === header.kid);
+  if (k?.kty === 'RSA' && k.n && k.e) key = crypto.createPublicKey({ key: { kty: 'RSA', n: k.n, e: k.e }, format: 'jwk' });
+  else if (k?.public_key_pem) key = crypto.createPublicKey(k.public_key_pem);
+  check(key, `no public key with kid ${JSON.stringify(header.kid)} in --keys (a key in state staged, compromised or destroyed is not listed)`);
+  if (set.app_id) check(set.app_id === claims.app_id, `--keys are for app ${set.app_id}, the summary names app ${claims.app_id}`);
+}
+if (key) {
+  check(key.asymmetricKeyType === 'rsa'
+    && crypto.verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), key, Buffer.from(parts[2], 'base64url')),
+  'signature does not verify with the app public key');
+}
+
+// ---- shape ----
+const isStr = (v) => typeof v === 'string' && v !== '';
+const isCount = (v) => Number.isInteger(v) && v >= 0;
+const isHash = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+const isMicros = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(v);
+/** UTC with microseconds, so that times compare as text; null = not a UTC time. */
+function micros(v) {
+  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z$/.exec(v ?? '');
+  return m ? `${m[1]}.${(m[2] ?? '').padEnd(6, '0')}Z` : null;
+}
+const isRef = (r) => !!r && isStr(r.row_id) && isCount(r.chain_seq) && isHash(r.row_hash) && isMicros(r.at);
+const isOutcome = (o) => o === null || (!!o && OUTCOMES.includes(o.reported) && isMicros(o.reported_at) && isStr(o.row_id) && isCount(o.chain_seq) && isHash(o.row_hash));
+const isEntry = (r) => isRef(r) && (r.scope === null || isStr(r.scope)) && isOutcome(r.outcome);
+const isList = (g) => !!g && isCount(g.count) && Array.isArray(g.rows) && g.listed === g.rows.length && g.listed <= g.count && g.rows.every(isEntry);
+
+const { revoke, records, allowed, refused_after: refused } = claims;
+const before = allowed?.before;
+const shape = [
+  check(claims.type === TYPE, `claim type is ${JSON.stringify(claims.type)}, expected "${TYPE}"`),
+  check(claims.iss === (opts['--issuer'] ?? 'https://agentadmit.com'), `claim iss is ${JSON.stringify(claims.iss)}, expected "${opts['--issuer'] ?? 'https://agentadmit.com'}"`),
+  check(isStr(claims.app_id) && isStr(claims.connection_id), 'claim app_id or connection_id missing'),
+  check(['live', 'test'].includes(claims.environment), `claim environment ${JSON.stringify(claims.environment)} is not live or test`),
+  check(isMicros(claims.made_at), 'claim made_at is not a UTC time with microseconds'),
+  check(typeof claims.iat === 'number', 'claim iat missing or not a number'),
+  check(!!revoke && micros(revoke.revoked_at) && REVOKED_BY.includes(revoke.revoked_by) && ['database', 'application'].includes(revoke.clock) && typeof revoke.pending_exchange === 'boolean', 'claim revoke is not in the v1 form'),
+  check(revoke?.trail_row === null || (isStr(revoke?.trail_row?.row_id) && (revoke.trail_row.row_hash === null || isHash(revoke.trail_row.row_hash)) && isMicros(revoke.trail_row.at)), 'claim revoke.trail_row is not in the v1 form'),
+  check(!!records && (records.chain_head === null || isRef({ ...records.chain_head, at: claims.made_at }))
+    && (records.held_from === null || isMicros(records.held_from)) && [true, false, null].includes(records.held_from_is_chain_start)
+    && isCount(records.unchained_rows) && isCount(records.reports_without_check), 'claim records is not in the v1 form'),
+  check(OUTCOMES.every((o) => isCount(allowed?.outcomes_reported?.[o])), 'claim allowed.outcomes_reported is not in the v1 form'),
+  check(!!before && isCount(before.count) && (before.last === null || isEntry(before.last)), 'claim allowed.before is not in the v1 form'),
+  check(isList(before?.reported_after_revoke), 'claim allowed.before.reported_after_revoke: not a count with its listed rows'),
+  check(isList(before?.unresolved) && isCount(before.unresolved.named_no_scope) && [null, 'app_reported_no_outcomes'].includes(before.unresolved.not_listed_because), 'claim allowed.before.unresolved: not a count with its listed rows'),
+  check(isList(allowed?.order_not_known) && isCount(allowed.order_not_known.unresolved), 'claim allowed.order_not_known: not a count with its listed rows'),
+  check(isList(allowed?.at_or_after) && isCount(allowed.at_or_after.unresolved), 'claim allowed.at_or_after: not a count with its listed rows'),
+  check(!!refused && isCount(refused.count) && Array.isArray(refused.by_reason) && refused.by_reason.every((g) => isStr(g?.reason) && isCount(g.count) && g.count > 0 && isRef(g.first) && isRef(g.last)), 'claim refused_after is not in the v1 form'),
+  check(isCount(claims.other_rows_after), 'claim other_rows_after is not a count'),
+  check(Array.isArray(claims.limits) && claims.limits.length > 0 && claims.limits.every(isStr), 'the file states no limits'),
+];
+if (answerConnection !== null) check(answerConnection === claims.connection_id, 'the answer names another connection than the signed file');
+if (opts['--expect']) {
+  let expected;
+  try { expected = JSON.parse(opts['--expect']); } catch { unusable('--expect is not JSON'); }
+  for (const [k, v] of Object.entries(expected)) {
+    check(isDeepStrictEqual(claims[k], v), `--expect ${k}: the summary says ${JSON.stringify(claims[k])}, expected ${JSON.stringify(v)}`);
+  }
+}
+// Everything below reads the claims; a file in another form ends here.
+if (shape.includes(false)) finish(claims);
+
+// ---- the line between before and after, by the rule the file states ----
+const revokedAt = micros(revoke.revoked_at);
+const trailAt = revoke.clock === 'application' ? revoke.trail_row?.at ?? null : null;
+const lo = trailAt !== null && trailAt < revokedAt ? trailAt : revokedAt;
+const hi = trailAt ?? revokedAt;
+const placeOf = (at) => (at >= hi ? 'at_or_after' : at < lo ? 'before' : 'order_not_known');
+
+// ---- the file agrees with itself ----
+const late = allowed.at_or_after;
+const unknown = allowed.order_not_known;
+const headSeq = records.chain_head?.chain_seq ?? -1;
+const reported = OUTCOMES.reduce((n, o) => n + allowed.outcomes_reported[o], 0);
+const total = before.count + unknown.count + late.count;
+check(reported + before.unresolved.count + before.unresolved.named_no_scope + unknown.unresolved + late.unresolved === total,
+  'the counts disagree: reported outcomes plus unresolved checks is not the number of allowed checks');
+check(refused.by_reason.reduce((n, g) => n + g.count, 0) === refused.count, 'refused_after.count is not the sum of its reasons');
+check(new Set(refused.by_reason.map((g) => g.reason)).size === refused.by_reason.length, 'refused_after names a reason twice');
+check((before.last === null) === (before.count === 0), 'before.last does not fit before.count');
+check(before.reported_after_revoke.count + before.unresolved.count + before.unresolved.named_no_scope <= before.count, 'the parts of allowed.before are more than its count');
+check(unknown.unresolved <= unknown.count && late.unresolved <= late.count, 'a group has more unresolved checks than checks');
+check(before.unresolved.not_listed_because === null || (reported === 0 && before.unresolved.listed === 0), 'not_listed_because says no outcome was reported, the counts say otherwise');
+if (revoke.clock === 'database') check(unknown.count === 0, 'one clock dates the revoke and the rows, yet some have no known order');
+if (records.held_from === null) check(total + refused.count + claims.other_rows_after === 0, 'the file says no row is held, yet it holds checks');
+if (revoke.pending_exchange) check(total + refused.count + claims.other_rows_after === 0, 'the grant was cancelled before use, yet the file holds checks');
+
+function checkRows(name, rows, { place, order, extra = () => true }) {
+  rows.forEach((r, i) => {
+    const at = `${name}: row ${r.row_id}`;
+    check(placeOf(r.at) === place, `${at} is dated on the other side of the revoke (${r.at})`);
+    check(extra(r), `${at} does not belong in this group`);
+    check(r.at >= records.held_from, `${at} is older than the oldest row the file says is held`);
+    check(r.chain_seq <= headSeq && (r.outcome === null || (r.outcome.chain_seq <= headSeq && r.outcome.chain_seq > r.chain_seq)), `${at} is outside the chain the file covers`);
+    if (i > 0) check(order * (r.chain_seq - rows[i - 1].chain_seq) > 0, `${at} is out of order or listed twice`);
+  });
+}
+const NEAREST_FIRST = -1;
+const OLDEST_FIRST = 1;
+checkRows('before.last', before.last ? [before.last] : [], { place: 'before', order: NEAREST_FIRST });
+checkRows('before.reported_after_revoke', before.reported_after_revoke.rows, { place: 'before', order: NEAREST_FIRST, extra: (r) => r.outcome !== null && r.outcome.reported_at >= lo });
+checkRows('before.unresolved', before.unresolved.rows, { place: 'before', order: NEAREST_FIRST, extra: (r) => r.outcome === null && r.scope !== null });
+checkRows('order_not_known', unknown.rows, { place: 'order_not_known', order: OLDEST_FIRST });
+checkRows('at_or_after', late.rows, { place: 'at_or_after', order: OLDEST_FIRST });
+for (const r of [...before.reported_after_revoke.rows, ...before.unresolved.rows]) {
+  check(r.chain_seq <= before.last?.chain_seq, `before.last is not the last: row ${r.row_id} comes after it`);
+}
+for (const g of refused.by_reason) {
+  check(g.first.at >= lo && g.last.at >= lo, `refused_after ${g.reason}: a row is dated before the revoke`);
+  check(g.last.chain_seq <= headSeq && (g.count === 1 ? isDeepStrictEqual(g.first, g.last) : g.first.chain_seq < g.last.chain_seq), `refused_after ${g.reason}: first and last do not fit the count`);
+}
+for (const [name, g] of [['before.reported_after_revoke', before.reported_after_revoke], ['before.unresolved', before.unresolved], ['order_not_known', unknown], ['at_or_after', late]]) {
+  if (g.listed < g.count && g !== before.unresolved) notes.push(`${name} lists ${g.listed} of ${g.count} rows; the audit export holds the rest`);
+  else if (g.listed < g.count) notes.push(`${name} lists ${g.listed} of ${g.count} rows${g.not_listed_because ? ' (the app reported no outcome for any check)' : '; the audit export holds the rest'}`);
+}
+
+// ---- the export agrees with the file ----
+
+/** What the row hash covers, or a reason (string) why the row cannot be used.
+ * Free text (user id, label, purpose, intent) may hold a newline, so the
+ * fields are not split: the exported columns must rebuild the text exactly. */
+function hashedRow(row) {
+  if (typeof row.chain_input !== 'string') return 'no chain_input';
+  if (sha256hex(row.chain_input) !== row.row_hash) return 'SHA-256(chain_input) is not its row_hash (row altered)';
+  const columns = ['v1', row.id, row.chain_seq, row.app_id, row.app_user_id, row.connection_id, row.scope_used, row.endpoint, row.method,
+    row.agent_label, row.purpose, row.user_intent, row.status, row.jti, row.granted_event_id, row.environment ?? 'unknown'];
+  const start = `${columns.map((c) => c ?? '').join('\n')}\n`;
+  if (!row.chain_input.startsWith(start)) return 'an exported column differs from the hashed text';
+  // JSON text and the two fields after it hold no newline.
+  const rest = row.chain_input.slice(start.length).split('\n');
+  if (rest.length !== 3 || !isMicros(rest[1]) || rest[2] !== (row.prev_hash ?? '')) return 'the hashed text does not end in metadata, time and previous hash';
+  let metadata;
+  try { metadata = rest[0] === '' ? null : JSON.parse(rest[0]); } catch { return 'the hashed metadata is not JSON'; }
+  return { ref: { row_id: row.id, chain_seq: Number(row.chain_seq), row_hash: row.row_hash, at: rest[1] }, status: row.status, scope: row.scope_used || null, metadata };
+}
+
+function compareWithExport() {
+  const all = new Map();
+  for (const file of opts['--audit']) {
+    const doc = readJson(file, '--audit');
+    const rows = Array.isArray(doc) ? doc : doc?.rows;
+    if (!Array.isArray(rows)) unusable(`--audit: ${file} has no rows[]; pass the JSON body of GET /api/v1/audit/export`);
+    for (const r of rows) {
+      if (r?.app_id !== claims.app_id || r.chain_seq == null || (r.environment ?? 'unknown') !== claims.environment) continue;
+      if (all.has(r.id) && !isDeepStrictEqual(all.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
+      all.set(r.id, r);
+    }
+  }
+  const chain = [...all.values()].filter((r) => Number(r.chain_seq) <= headSeq).sort((a, b) => a.chain_seq - b.chain_seq);
+  if (!check(chain.length > 0 || headSeq < 0, `audit: the export holds no chained row of app ${claims.app_id} (${claims.environment}) up to the file's chain head`)) return null;
+
+  const held = [];
+  let older = 0;
+  for (const r of chain) {
+    // Every row counts here, not only this connection's: a row moved to
+    // another connection in the export would otherwise go missing unseen.
+    const h = hashedRow(r);
+    if (typeof h === 'string') fails.push(`audit: row ${r.id}: ${h}`);
+    else if (r.connection_id !== claims.connection_id) continue;
+    // Deleted by retention before the file was made, or so the file says.
+    else if (records.held_from === null || h.ref.at < records.held_from) older++;
+    else held.push(h);
+  }
+  if (older) notes.push(`audit: the export holds ${older} rows of this connection from before ${records.held_from ?? 'the file was made'}; the file says they were no longer held, and they are not counted here`);
+  const head = all.get(records.chain_head?.row_id);
+  if (head) check(head.row_hash === records.chain_head.row_hash && Number(head.chain_seq) === headSeq, 'audit: the file\'s chain head has another hash or position in the export');
+
+  // Is a row that is missing from BOTH the export and the file visible? Only
+  // when the export runs unbroken from the oldest row held to the head.
+  const unbroken = chain.every((r, i) => i === 0 || r.prev_hash === chain[i - 1].row_hash);
+  const firstHash = chain.length ? hashedRow(chain[0]) : null;
+  const reachesBack = !!firstHash && typeof firstHash !== 'string' && (records.held_from === null || firstHash.ref.at <= records.held_from);
+  if (reachesBack && unbroken && records.held_from !== null) {
+    const oldest = chain.find((r) => r.chain_input.split('\n').at(-2) === records.held_from);
+    check(oldest && (oldest.prev_hash === null) === records.held_from_is_chain_start, 'audit: the oldest row the file says is held is not in the export as described');
+  }
+  const whole = headSeq < 0 || (unbroken && reachesBack && !!head);
+  const why = !head ? 'it does not reach the chain head the file names'
+    : !reachesBack ? `it starts later than ${records.held_from}, from where the file read`
+      : 'rows between its first and last are missing (a filtered export, or a page left out)';
+  if (!whole) notes.push(`audit: the export is not the whole stretch the file covers: ${why}. A row missing from both would not show here; export the whole app and environment without filters`);
+
+  const reports = new Map();
+  for (const h of held) if (h.status === 'outcome_reported') reports.set(h.metadata?.outcome_for, h);
+  const checks = held.filter((h) => ALLOWED.includes(h.status)).map((h) => {
+    const o = reports.get(h.ref.row_id);
+    return { ...h.ref, scope: h.scope, outcome: o ? { reported: o.metadata.outcome, reported_at: o.ref.at, row_id: o.ref.row_id, chain_seq: o.ref.chain_seq, row_hash: o.ref.row_hash } : null };
+  });
+  const at = (place) => checks.filter((c) => placeOf(c.at) === place);
+  const open = (list) => list.filter((c) => c.outcome === null);
+  const heldBefore = at('before');
+  const openBefore = open(heldBefore);
+
+  function same(name, claimed, found) {
+    if (claimed === found) return;
+    fails.push(`audit: ${name}: the file says ${claimed}, the export holds ${found}${found < claimed && !whole ? ' (the export is not the whole stretch, see the note)' : ''}`);
+  }
+  function sameList(name, group, found) {
+    same(name, group.count, found.length);
+    const byId = new Map(found.map((f) => [f.row_id, f]));
+    group.rows.forEach((r, i) => {
+      const match = byId.get(r.row_id);
+      if (!match) fails.push(`audit: ${name}: listed row ${r.row_id} is not in the export's group`);
+      else if (!isDeepStrictEqual(match, r)) fails.push(`audit: ${name}: row ${r.row_id} differs from the export`);
+      else if (group.count === found.length && found[i].row_id !== r.row_id) fails.push(`audit: ${name}: the file does not list the rows nearest to the revoke (row ${found[i].row_id} is left out or moved)`);
+    });
+  }
+  same('allowed checks before the revoke', before.count, heldBefore.length);
+  if (before.last) check(isDeepStrictEqual(before.last, heldBefore.at(-1)), 'audit: the last allowed check before the revoke is another one in the export');
+  sameList('outcomes reported after the revoke', before.reported_after_revoke, heldBefore.filter((c) => c.outcome && c.outcome.reported_at >= lo).reverse());
+  sameList('unresolved checks before the revoke', before.unresolved, openBefore.filter((c) => c.scope !== null).reverse());
+  same('unresolved checks that named no scope', before.unresolved.named_no_scope, openBefore.filter((c) => c.scope === null).length);
+  sameList('checks of unknown order', unknown, at('order_not_known'));
+  same('unresolved checks of unknown order', unknown.unresolved, open(at('order_not_known')).length);
+  sameList('allowed checks dated at or after the revoke', late, at('at_or_after'));
+  same('unresolved checks dated at or after the revoke', late.unresolved, open(at('at_or_after')).length);
+  for (const o of OUTCOMES) same(`checks reported ${o}`, allowed.outcomes_reported[o], checks.filter((c) => c.outcome?.reported === o).length);
+  const ids = new Set(held.map((h) => h.ref.row_id));
+  same('reports whose check is no longer held', records.reports_without_check, [...reports.keys()].filter((id) => !ids.has(id)).length);
+
+  const after = held.filter((h) => ![...ALLOWED, 'outcome_reported'].includes(h.status) && h.ref.at >= lo);
+  for (const g of refused.by_reason) {
+    const rows = after.filter((h) => h.status === g.reason);
+    same(`refused checks (${g.reason})`, g.count, rows.length);
+    if (rows.length === g.count) check(isDeepStrictEqual(g.first, rows[0].ref) && isDeepStrictEqual(g.last, rows.at(-1).ref), `audit: refused checks (${g.reason}): first or last row differs from the export`);
+  }
+  const others = after.filter((h) => !refused.by_reason.some((g) => g.reason === h.status));
+  same('other rows after the revoke', claims.other_rows_after, others.length);
+  if (others.length) notes.push(`audit: statuses the file counts as other rows: ${[...new Set(others.map((h) => h.status))].join(', ')}`);
+  if (records.unchained_rows) notes.push(`${records.unchained_rows} rows from before the audit chain are counted in the file; they carry no hash and are not checked`);
+  return whole ? 'every count and listed row matched in the audit export' : 'counts and listed rows matched in the audit export given, which is not the whole stretch';
+}
+
+function compareWithTrail() {
+  const doc = readJson(opts['--ledger'], '--ledger');
+  const events = Array.isArray(doc) ? doc : doc?.events;
+  if (!Array.isArray(events)) unusable('--ledger has no events[]; pass the body of GET /api/v1/consent/export');
+  const trail = revoke.trail_row;
+  if (!trail) { fails.push('ledger: the file names no trail row for this revoke, so there is nothing to compare'); return; }
+  const row = events.find((e) => e?.id === trail.row_id);
+  if (!check(row, `ledger: no event with id ${trail.row_id} in the export (combine every page first)`)) return;
+  if (!check(typeof row.chain_input === 'string' && isHash(trail.row_hash), 'ledger: the revoke\'s row is from before the consent trail was chained; it carries no hash to check')) return;
+  check(sha256hex(row.chain_input) === row.row_hash, 'ledger: SHA-256(chain_input) is not the row\'s row_hash (row altered)');
+  check(sha256hex(row.chain_input) === trail.row_hash, 'ledger: the row\'s hash is not the one in the file');
+  // v1, id, app_id, app_user_id, caller_class, scope_group, event, actor,
+  // environment, terms_version, metadata, created_at, prev_hash
+  const f = row.chain_input.split('\n');
+  let m = null;
+  try { m = JSON.parse(f[10]); } catch { /* reported below */ }
+  if (!check(f.length === 13 && f[0] === 'v1' && m, 'ledger: chain_input is not in the v1 consent format')) return;
+  check(f[1] === trail.row_id && f[2] === claims.app_id && f[6] === 'connection_revoked' && f[8] === claims.environment && m.connection_id === claims.connection_id, 'ledger: the hashed row is not the revoke of this connection in this app and environment');
+  check(f[11] === trail.at, 'ledger: the hashed time differs from the file\'s');
+  // The hosted step and the kill switch are named by the row's actor.
+  const by = { consent_page: 'user_at_consent_page', kill_switch: 'kill_switch' }[f[7]]
+    ?? (['app_api_key', 'owner_dashboard'].includes(m.revoked_by) ? m.revoked_by : 'not_recorded');
+  check(by === revoke.revoked_by, `ledger: the hashed row says revoked by ${by}, the file says ${revoke.revoked_by}`);
+}
+
+const checked = opts['--audit'].length ? compareWithExport() : 'its rows were not checked: pass --audit';
+if (opts['--ledger']) compareWithTrail();
+finish(claims, `${checked}${opts['--ledger'] ? '; the revoke\'s row matched in the consent export' : ''}`);

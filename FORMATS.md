@@ -193,3 +193,40 @@ Checks (`verify-revocation-receipt.mjs`): header `alg` and `typ`; signature agai
 
 What a pass means: the app's key signed this record of when the app revoked the agent's access, and it points at that row of the tamper-evident trail. It does not prove the agent stopped: a call already past verification when the revoke landed still finishes.
 
+## 8. Revocation summary
+
+`GET /api/v1/connections/{connection_id}/revocation-summary` answers `{ connection_id, revocation_summary }`: a compact JWS, made when it is asked for, of what this app's per-call rows (section 1) show around the revoke of one connection. The dashboard saves the same JWS as a `.jwt` file. The receipt (section 7) is signed at the revoke and cannot hold what comes after it; this file can. Asking again later gives a newer file: it can hold more refused checks or a late outcome report.
+
+JWS header: `{ "alg": "RS256", "kid": <app key id>, "typ": "agentadmit-revocation-summary+jwt" }`. Same keys as the receipt.
+
+Times are UTC with microseconds, the spelling inside `chain_input`; `revoke.revoked_at` may be cut to milliseconds, as on the receipt. A **row reference** is `{ row_id, chain_seq, row_hash, at }`. A **listed check** is a row reference plus `scope` (null = the app named none) and `outcome`: null, or `{ reported, reported_at, row_id, chain_seq, row_hash }` of the `outcome_reported` row. A **list** is `{ count, listed, rows }`: `count` is whole, `rows` holds the ones nearest to the revoke when there are more than fit.
+
+| Claim | Meaning |
+| --- | --- |
+| `type`, `iss` | `agentadmit.revocation_summary.v1`, `https://agentadmit.com` |
+| `app_id`, `connection_id`, `environment` | As on the receipt. |
+| `made_at`, `iat` | When the records were read; when the file was signed. No `exp`. |
+| `revoke` | `revoked_at`; `revoked_by` (section 7); `clock`; `trail_row` (`row_id`, `row_hash`, `at` of the `connection_revoked` event, or null; `row_hash` is null for an event from before the consent trail was chained); `pending_exchange`. |
+| `records` | `chain_head` (last row of the app's chain the file read; null = no rows); `held_from` (time of the oldest row still held) and `held_from_is_chain_start`; `unchained_rows` (rows of this connection from before the chain, not used); `reports_without_check` (outcome reports whose check retention has deleted). |
+| `allowed.outcomes_reported` | Allowed checks by reported outcome: `executed`, `failed`, `unknown`. |
+| `allowed.before` | Allowed checks dated before the revoke: `count`, `last`, the list `reported_after_revoke` (outcome stored at or after the revoke), and the list `unresolved` (a scope, no outcome). `unresolved.named_no_scope` counts the ones with neither, apart from `count`. `not_listed_because: "app_reported_no_outcomes"` = the app reported none for any check, so they are counted only. |
+| `allowed.at_or_after` | List of allowed checks dated at or after the revoke, with the number `unresolved`. With `clock: "database"` these were answered from a state read before the revoke landed. |
+| `allowed.order_not_known` | List of allowed checks between the two times of a revoke with `clock: "application"`, with the number `unresolved`. |
+| `refused_after` | Refused checks at or after the revoke: `count`, and `by_reason[]` with `reason` (the row's `status`), `count`, `first`, `last`. |
+| `other_rows_after` | Rows after the revoke with a status the file does not classify. |
+| `limits` | What the file does not show, in sentences. |
+
+**The line.** With `clock: "database"` the revoke and the rows are dated by one clock: a row is before `revoked_at`, or at or after it. With `clock: "application"` (earlier revokes) they are not. Then `lo` is the earlier of `revoked_at` and `trail_row.at`, `hi` is `trail_row.at`; a row before `lo` is before the revoke, a row at or after `hi` is after it, and the rest have no known order. Without a trail row both are `revoked_at`.
+
+No user id, endpoint, agent label, purpose or intent: the row hashes commit to them, and the app owner's export shows them.
+
+Checks (`verify-revocation-summary.mjs`):
+
+1. **Signature and form.** Header `alg` and `typ`; signature against the key chosen by `kid`; claim set; `--expect` values.
+2. **The file agrees with itself.** Reported outcomes plus unresolved checks equal the allowed checks; every listed row is on its side of the line, in order, listed once, and no later than `chain_head`.
+3. **The export agrees with the file (`--audit`).** For every row of the app and environment up to `chain_head`, `SHA-256(chain_input) == row_hash` and the exported columns rebuild `chain_input`. The connection's rows are sorted into the groups again, with time, status and outcome taken from the hashed text, and every count and listed row is compared. More or fewer than the export holds is a failure. Rows after `chain_head` are left out; so are rows older than `held_from`, with a note that counts them. A note says when the export is not one unbroken run from `held_from` to `chain_head` (a filter, a missing page): a row missing from both would then not show.
+4. **The revoke's own row (`--ledger`).** Its hash, time, connection, app, environment and who revoked, read from the hashed `chain_input` of the consent export.
+
+Per-call rows are deleted after a retention time, so an export taken much later holds fewer rows than the file and check 3 fails. Save the export with the file.
+
+What a pass means: the app's key signed this account of the app's check records, and (with `--audit`) the export agrees with it. It does not prove the agent stopped. A row is a check at this one app, an outcome is what the app reported, and an unresolved check may or may not have been carried out.

@@ -4,7 +4,7 @@
 set -u
 cd "$(dirname "$0")"
 fail=0
-expect() { # expect <0|1> <description> <command...>
+expect() { # expect <exit code> <description> <command...>
   local want="$1"; shift; local desc="$1"; shift
   if "$@" >/tmp/agentadmit-verifiers-out.txt 2>&1; then got=0; else got=$?; fi
   if [ "$got" -eq "$want" ]; then echo "ok    exit=$got  $desc"; else echo "WRONG exit=$got (wanted $want)  $desc"; cat /tmp/agentadmit-verifiers-out.txt; fail=1; fi
@@ -91,4 +91,27 @@ expect 1 "receipt: revoke row edited in the export"    node verify-revocation-re
 expect 1 "receipt: points at another connection's row" node verify-revocation-receipt.mjs fixtures/revocation-receipt-other-row.jwt $K $L
 expect 1 "receipt: signed JWT without the receipt typ" node verify-revocation-receipt.mjs fixtures/revocation-receipt-no-typ.jwt $K
 expect 0 "consent chain: revocation ledger fixture"    python3 verify_consent_chain.py fixtures/revocation-ledger.json
+S="node verify-revocation-summary.mjs"; K="--keys fixtures/summary-signing-keys.json"; A="--audit fixtures/summary-audit-export.json"
+expect 0 "summary: valid, export and revoke row matched" $S fixtures/revocation-summary-valid.jwt $K $A --ledger fixtures/summary-ledger.json --expect '{"connection_id":"conn_fixture0001"}'
+says "every count and listed row matched in the audit export" "summary: the whole stretch was compared"
+expect 0 "summary: the route's answer, single PEM key"  $S fixtures/revocation-summary-answer.json --public-key fixtures/summary-public-key.pem
+says "its rows were not checked: pass --audit"          "summary: says so when no export is given"
+expect 0 "summary: two clocks, order not known"         $S fixtures/revocation-summary-two-clocks.jwt $K $A
+expect 1 "summary: in-flight check edited out after signing" $S fixtures/revocation-summary-tampered.jwt $K
+expect 1 "summary: another key under the same kid"      $S fixtures/revocation-summary-valid.jwt --keys fixtures/summary-signing-keys-wrong-key.json
+expect 0 "summary: one in-flight check short, no export" $S fixtures/revocation-summary-fewer-in-flight.jwt $K
+expect 1 "summary: one in-flight check short, export given" $S fixtures/revocation-summary-fewer-in-flight.jwt $K $A
+says "allowed checks dated at or after the revoke: the file says 1, the export holds 2" "summary: the missing check is named"
+expect 1 "summary: counts that do not add up"           $S fixtures/revocation-summary-wrong-sum.jwt $K
+expect 1 "summary: a row given to another connection"   $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-altered.json
+says "an exported column differs from the hashed text"  "summary: the moved row is named"
+expect 0 "summary: export filtered to the connection"   $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-filtered.json
+says "not the whole stretch the file covers"            "summary: a filtered export is told as such"
+expect 1 "summary: export without the oldest rows"      $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-late-start.json
+says "it starts later than"                             "summary: the reason is named"
+expect 1 "summary: asked about another connection"      $S fixtures/revocation-summary-valid.jwt $K --expect '{"connection_id":"conn_fixture0002"}'
+expect 1 "summary: a receipt is not a summary"          $S fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json
+expect 2 "summary: an error answer is no input"         $S fixtures/summary-ledger.json $K
+expect 0 "audit chain: summary export fixture"          python3 verify_audit_chain.py fixtures/summary-audit-export.json
+expect 0 "consent chain: summary ledger fixture"        python3 verify_consent_chain.py fixtures/summary-ledger.json
 exit $fail

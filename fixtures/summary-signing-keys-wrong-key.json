@@ -1,0 +1,16 @@
+{
+  "app_id": "app_fixture",
+  "keys": [
+    {
+      "kid": "app_fixture_k1",
+      "kty": "RSA",
+      "n": "lHjjV2m8g3yDDIj8SpwlDl6Lf0gloKuXIBqOHt0fiu8cUvBwMJbwNfyAakp75xSkuR7lO5JwtdN1eXa6JEP5FmefnFLpZhWqnmpNVbjF4_STrqwUhCG3qxAb4bXFoebzG8eV4O2yCcMwrUnnzVn0v13Acr88FmU2bWsgwFKOPTUsm029pTMaHjnz2XVrdSfAieox24RxGPXUE5L9AYyj4Qx9-iKswL0_nn9feIrgmsNRV1kaHFOkNFjCwtJ9NLe7LmEsi_z7Yfe13-zLrILEUWDVECo6fyh69_lAsom_rk6KHNzs1i0ELa9Ajej9T9_RxwZJ_yWCeZUcEFYK10fBJQ",
+      "e": "AQAB",
+      "alg": "RS256",
+      "use": "sig",
+      "state": "active",
+      "version": 1,
+      "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlHjjV2m8g3yDDIj8Spwl\nDl6Lf0gloKuXIBqOHt0fiu8cUvBwMJbwNfyAakp75xSkuR7lO5JwtdN1eXa6JEP5\nFmefnFLpZhWqnmpNVbjF4/STrqwUhCG3qxAb4bXFoebzG8eV4O2yCcMwrUnnzVn0\nv13Acr88FmU2bWsgwFKOPTUsm029pTMaHjnz2XVrdSfAieox24RxGPXUE5L9AYyj\n4Qx9+iKswL0/nn9feIrgmsNRV1kaHFOkNFjCwtJ9NLe7LmEsi/z7Yfe13+zLrILE\nUWDVECo6fyh69/lAsom/rk6KHNzs1i0ELa9Ajej9T9/RxwZJ/yWCeZUcEFYK10fB\nJQIDAQAB\n-----END PUBLIC KEY-----\n"
+    }
+  ]
+}

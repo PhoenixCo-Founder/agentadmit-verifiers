@@ -1,0 +1,160 @@
+#!/usr/bin/env node
+/**
+ * Regenerates the revocation-summary fixtures (FORMATS.md section 8) with
+ * fresh synthetic material: a throwaway RSA key, placeholder identifiers,
+ * chain inputs assembled the way the service's database trigger does. The
+ * claims are written out by hand below, not computed by the verifier's rules.
+ *
+ *   node fixtures/generate-revocation-summary.mjs
+ *
+ * Fixture matrix (verify-revocation-summary.mjs):
+ *   revocation-summary-valid.jwt + summary-signing-keys.json + summary-audit-export.json + summary-ledger.json   PASS
+ *   revocation-summary-answer.json     the route's JSON answer                     PASS
+ *   revocation-summary-two-clocks.jwt  a revoke dated by another clock             PASS (order_not_known)
+ *   revocation-summary-tampered.jwt    the in-flight check edited out after signing FAIL (signature)
+ *   summary-signing-keys-wrong-key.json another key under the same kid             FAIL (signature)
+ *   revocation-summary-fewer-in-flight.jwt  signed, consistent, but one in-flight check short   FAIL with --audit only
+ *   revocation-summary-wrong-sum.jwt   signed, its counts do not add up            FAIL without --audit
+ *   summary-audit-export-altered.json  a row given to another connection           FAIL (row)
+ *   summary-audit-export-filtered.json this connection's rows only                 PASS, with a note
+ *   summary-audit-export-late-start.json  the oldest rows are gone                 FAIL (counts), says why
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const b64u = (b) => Buffer.from(b).toString('base64url');
+const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+const writeJson = (name, obj) => fs.writeFileSync(path.join(here, name), JSON.stringify(obj, null, 2) + '\n');
+const writeText = (name, s) => fs.writeFileSync(path.join(here, name), s + '\n');
+
+const APP = 'app_fixture';
+const CONN = 'conn_fixture0001';
+const KID = 'app_fixture_k1';
+const VERIFIER = 'https://github.com/PhoenixCo-Founder/agentadmit-verifiers';
+const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const jwks = (pub) => {
+  const { n, e } = pub.export({ format: 'jwk' });
+  return { app_id: APP, keys: [{ kid: KID, kty: 'RSA', n, e, alg: 'RS256', use: 'sig', state: 'active', version: 1, public_key_pem: pub.export({ type: 'spki', format: 'pem' }) }] };
+};
+function sign(payload) {
+  const input = `${b64u(JSON.stringify({ alg: 'RS256', kid: KID, typ: 'agentadmit-revocation-summary+jwt' }))}.${b64u(JSON.stringify(payload))}`;
+  return `${input}.${b64u(crypto.sign('RSA-SHA256', Buffer.from(input), privateKey))}`;
+}
+
+// ---- the audit chain: two connections, one revoked at 12:00:10.000 ----
+const rows = [];
+const time = (sec) => `2026-12-27T12:00:${sec.toFixed(6).padStart(9, '0')}Z`;
+function row(sec, status, scope, { conn = CONN, reports = null, outcome = null } = {}) {
+  const n = rows.length + 1;
+  const id = `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const metadata = reports ? { outcome, outcome_for: reports.id, status_class: outcome === 'executed' ? '2xx' : outcome === 'failed' ? '5xx' : null } : null;
+  const columns = {
+    id, chain_seq: 100 + n, app_id: APP, app_user_id: 'user_fixture', connection_id: conn, scope_used: scope,
+    endpoint: '/api/notes', method: 'POST', agent_label: 'Coach', purpose: 'Weekly notes',
+    user_intent: 'Keep my notes in order\nevery Sunday', status, jti: `jti_${conn}`, granted_event_id: null, environment: 'live',
+  };
+  const prev = rows.at(-1)?.row_hash ?? null;
+  const chain_input = ['v1', ...Object.values(columns).map((v) => v ?? ''), metadata ? JSON.stringify(metadata) : '', time(sec), prev ?? ''].join('\n');
+  const r = {
+    ...columns, metadata, timestamp: time(sec).replace('Z', '+00:00'), prev_hash: prev, row_hash: sha256hex(chain_input), chain_input,
+    outcome: reports ? outcome : status === 'success' ? 'unreported' : null, outcome_for: reports?.id ?? null, status_class: metadata?.status_class ?? null,
+  };
+  rows.push(r);
+  return r;
+}
+const done = row(1, 'success', 'notes:write');
+const doneReport = row(1.5, 'outcome_reported', 'notes:write', { reports: done, outcome: 'executed' });
+row(2, 'scope_denied', 'notes:admin');
+row(3, 'success', null); // the app named no scope
+const openOld = row(4, 'success', 'notes:write');
+row(5, 'success', 'notes:write', { conn: 'conn_fixture0002' });
+const slow = row(8, 'success', 'notes:write');
+const openLast = row(9.9, 'success', 'notes:write');
+const flight1 = row(10.000004, 'success', 'notes:write');
+const flight2 = row(10.02, 'success', 'notes:write');
+const slowReport = row(10.4, 'outcome_reported', 'notes:write', { reports: slow, outcome: 'executed' });
+const flightReport = row(10.5, 'outcome_reported', 'notes:write', { reports: flight1, outcome: 'failed' });
+const refused1 = row(11, 'token_revoked', 'notes:write');
+row(12, 'token_revoked', 'notes:write');
+const refused3 = row(13, 'token_revoked', 'notes:write');
+const head = row(14, 'success', 'notes:write', { conn: 'conn_fixture0002' });
+row(20, 'token_revoked', 'notes:write'); // stored after the file was made
+
+const page = (list) => ({ format_version: 2, app_id: APP, rows: list, count: list.length, next_cursor: null, verifier: VERIFIER });
+writeJson('summary-audit-export.json', page(rows));
+writeJson('summary-audit-export-filtered.json', page(rows.filter((r) => r.connection_id === CONN)));
+writeJson('summary-audit-export-late-start.json', page(rows.slice(4)));
+writeJson('summary-audit-export-altered.json', page(rows.map((r) => (r === flight2 ? { ...r, connection_id: 'conn_fixture0002' } : r))));
+
+// ---- the consent trail row of the revoke ----
+const trail = (() => {
+  const metadata = { bulk: false, reason: null, scopes: ['notes:write'], revoked_by: 'app_api_key', connection_id: CONN, receipt_request_id: 'rrq_FixtureRequestC000000003' };
+  const id = '20000000-0000-4000-8000-000000000003';
+  const chain_input = ['v1', id, APP, 'user_fixture', 'external_agent', '', 'connection_revoked', 'app', 'live', 'v1', JSON.stringify(metadata), time(10.017), ''].join('\n');
+  return { id, app_id: APP, app_user_id: 'user_fixture', caller_class: 'external_agent', scope_group: null, event: 'connection_revoked', actor: 'app', environment: 'live', terms_version: 'v1', metadata, created_at: time(10.017), prev_hash: null, row_hash: sha256hex(chain_input), chain_input };
+})();
+writeJson('summary-ledger.json', { format_version: 1, app_id: APP, events: [trail], count: 1, next_cursor: null, verifier: VERIFIER });
+
+// ---- the file, by hand ----
+const ref = (r) => ({ row_id: r.id, chain_seq: r.chain_seq, row_hash: r.row_hash, at: r.chain_input.split('\n').at(-2) });
+const entry = (r, report = null) => {
+  const { at, ...o } = report ? ref(report) : {};
+  return { ...ref(r), scope: r.scope_used, outcome: report ? { reported: report.metadata.outcome, reported_at: at, ...o } : null };
+};
+const list = (entries, extra = {}) => ({ count: entries.length, listed: entries.length, rows: entries, ...extra });
+const { at: _at, ...chain_head } = ref(head);
+const claims = {
+  type: 'agentadmit.revocation_summary.v1', iss: 'https://agentadmit.com', app_id: APP, connection_id: CONN, environment: 'live',
+  made_at: time(15),
+  revoke: { revoked_at: '2026-12-27T12:00:10.000Z', revoked_by: 'app_api_key', clock: 'database', trail_row: { row_id: trail.id, row_hash: trail.row_hash, at: trail.created_at }, pending_exchange: false },
+  records: { chain_head, held_from: ref(done).at, held_from_is_chain_start: true, unchained_rows: 0, reports_without_check: 0 },
+  allowed: {
+    outcomes_reported: { executed: 2, failed: 1, unknown: 0 },
+    before: {
+      count: 5, last: entry(openLast),
+      reported_after_revoke: list([entry(slow, slowReport)]),
+      unresolved: list([entry(openLast), entry(openOld)], { named_no_scope: 1, not_listed_because: null }),
+    },
+    order_not_known: list([], { unresolved: 0 }),
+    at_or_after: list([entry(flight1, flightReport), entry(flight2)], { unresolved: 1 }),
+  },
+  refused_after: { count: 3, by_reason: [{ reason: 'token_revoked', count: 3, first: ref(refused1), last: ref(refused3) }] },
+  other_rows_after: 0,
+  limits: ['This file shows checks made at this one app. It is not proof that the agent stopped, and it says nothing about other apps.', 'Fixture: the service prints more limits than these two.'],
+  iat: 1798372815,
+};
+const edit = (change) => { const c = structuredClone(claims); change(c); return c; };
+const valid = sign(claims);
+writeText('revocation-summary-valid.jwt', valid);
+writeJson('revocation-summary-answer.json', { connection_id: CONN, revocation_summary: valid });
+writeJson('summary-signing-keys.json', jwks(publicKey));
+writeText('summary-public-key.pem', publicKey.export({ type: 'spki', format: 'pem' }).trim());
+writeJson('summary-signing-keys-wrong-key.json', jwks(other.publicKey));
+
+// The second in-flight check left out, every count made to fit.
+const fewer = edit((c) => { c.allowed.at_or_after = list([entry(flight1, flightReport)], { unresolved: 0 }); });
+writeText('revocation-summary-fewer-in-flight.jwt', sign(fewer));
+{
+  const [h, , s] = valid.split('.');
+  writeText('revocation-summary-tampered.jwt', `${h}.${b64u(JSON.stringify(fewer))}.${s}`);
+}
+writeText('revocation-summary-wrong-sum.jwt', sign(edit((c) => { c.allowed.before.unresolved.named_no_scope = 0; })));
+// The same revoke, its time from an application clock running behind: rows
+// between that time and the trail row's have no known order.
+writeText('revocation-summary-two-clocks.jwt', sign(edit((c) => {
+  c.revoke.clock = 'application';
+  c.revoke.revoked_at = time(9.5);
+  c.allowed.before = {
+    count: 4, last: entry(slow, slowReport), reported_after_revoke: list([entry(slow, slowReport)]),
+    unresolved: list([entry(openOld)], { named_no_scope: 1, not_listed_because: null }),
+  };
+  c.allowed.order_not_known = list([entry(openLast), entry(flight1, flightReport)], { unresolved: 1 });
+  c.allowed.at_or_after = list([entry(flight2)], { unresolved: 1 });
+})));
+
+if (doneReport.chain_seq !== 102) throw new Error('row order changed: update the claims');
+console.log('revocation-summary fixtures written');
