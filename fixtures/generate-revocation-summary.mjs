@@ -20,6 +20,9 @@
  *   summary-audit-export-other-app.json  an empty export of another app           FAIL (names the app)
  *   summary-audit-export-altered.json  a row given to another connection           FAIL (row)
  *   summary-audit-export-outcome-copy.json  a report's outcome column contradicts its hashed text  FAIL (row)
+ *   summary-audit-export-no-outcome-column.json  a report without its outcome column  FAIL (row)
+ *   revocation-summary-outcome-totals.jwt  signed, totals smaller than the outcomes listed  FAIL without --audit
+ *   summary-ledger-other-app.json      the consent export of another app           FAIL (names the app)
  *   summary-audit-export-other-head.json  another row at the file's chain head      FAIL (names both)
  *   summary-audit-export-legacy.json   one row from before the audit chain         PASS, its number shown as not checked
  *   summary-audit-export-newer.json    an export of a later format_version         PASS, with a warning
@@ -58,7 +61,7 @@ const rows = [];
 const time = (sec) => `2026-12-27T12:00:${sec.toFixed(6).padStart(9, '0')}Z`;
 function row(sec, status, scope, { conn = CONN, reports = null, outcome = null, upper = false } = {}) {
   const n = rows.length + 1;
-  const id = `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const id = `3000abcd-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const metadata = reports ? { outcome, outcome_for: upper ? reports.id.toUpperCase() : reports.id, status_class: outcome === 'executed' ? '2xx' : outcome === 'failed' ? '5xx' : null } : null;
   const columns = {
     id, chain_seq: 100 + n, app_id: APP, app_user_id: 'user_fixture', connection_id: conn, scope_used: scope,
@@ -100,13 +103,14 @@ writeJson('summary-audit-export-late-start.json', page(rows.slice(4)));
 writeJson('summary-audit-export-altered.json', page(rows.map((r) => (r === flight2 ? { ...r, connection_id: 'conn_fixture0002' } : r))));
 
 writeJson('summary-audit-export-outcome-copy.json', page(rows.map((r) => (r === doneReport ? { ...r, outcome: 'failed' } : r))));
+writeJson('summary-audit-export-no-outcome-column.json', page(rows.map((r) => { if (r !== doneReport) return r; const { outcome: _gone, ...rest } = r; return rest; })));
 {
   // Another row at the head's position, whole in itself; it is the other connection's, so no count moves.
-  const id = '30000000-0000-4000-8000-000000000999';
+  const id = '3000abcd-0000-4000-8000-000000000999';
   const chain_input = head.chain_input.replace(head.id, id);
   writeJson('summary-audit-export-other-head.json', page(rows.slice(0, -1).map((r) => (r === head ? { ...r, id, chain_input, row_hash: sha256hex(chain_input) } : r))));
 }
-const legacyRow = { ...openOld, id: '30000000-0000-4000-8000-000000000000', timestamp: '2026-07-01T12:00:00+00:00', chain_seq: null, environment: null, outcome: null, prev_hash: null, row_hash: null, chain_input: null };
+const legacyRow = { ...openOld, id: '3000abcd-0000-4000-8000-000000000000', timestamp: '2026-07-01T12:00:00+00:00', chain_seq: null, environment: null, outcome: null, prev_hash: null, row_hash: null, chain_input: null };
 writeJson('summary-audit-export-legacy.json', page([legacyRow, ...rows]));
 writeJson('summary-audit-export-newer.json', { ...page(rows), format_version: 3 });
 
@@ -117,7 +121,9 @@ const trail = (() => {
   const chain_input = ['v1', id, APP, 'user_fixture\nsecond line', 'external_agent', '', 'connection_revoked', 'app', 'live', 'v1', JSON.stringify(metadata), time(10.017), ''].join('\n');
   return { id, app_id: APP, app_user_id: 'user_fixture\nsecond line', caller_class: 'external_agent', scope_group: null, event: 'connection_revoked', actor: 'app', environment: 'live', terms_version: 'v1', metadata, created_at: time(10.017), prev_hash: null, row_hash: sha256hex(chain_input), chain_input };
 })();
-writeJson('summary-ledger.json', { format_version: 1, app_id: APP, events: [trail], count: 1, next_cursor: null, verifier: VERIFIER });
+const ledger = { format_version: 1, app_id: APP, events: [trail], count: 1, next_cursor: null, verifier: VERIFIER };
+writeJson('summary-ledger.json', ledger);
+writeJson('summary-ledger-other-app.json', { ...ledger, app_id: 'app_other' });
 
 // ---- the file, by hand ----
 const ref = (r) => ({ row_id: r.id, chain_seq: r.chain_seq, row_hash: r.row_hash, at: r.chain_input.split('\n').at(-2) });
@@ -166,6 +172,7 @@ writeText('revocation-summary-fewer-in-flight.jwt', sign(fewer));
   writeText('revocation-summary-tampered.jwt', `${h}.${b64u(JSON.stringify(fewer))}.${s}`);
 }
 writeText('revocation-summary-wrong-sum.jwt', sign(edit((c) => { c.allowed.before.unresolved.named_no_scope = 0; })));
+writeText('revocation-summary-outcome-totals.jwt', sign(edit((c) => { c.allowed.outcomes_reported = { executed: 3, failed: 0, unknown: 0 }; })));
 // One check at two positions, every count still adding up.
 writeText('revocation-summary-listed-twice.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[1].row_id = flight1.id; })));
 // The same revoke, its time from an application clock running behind: rows
@@ -201,5 +208,6 @@ writeText('revocation-summary-all-pruned.jwt', sign(edit((c) => {
 writeJson('summary-audit-export-empty.json', page([]));
 writeJson('summary-audit-export-other-app.json', { ...page([]), app_id: 'app_other' });
 
+if (slowReport.metadata.outcome_for === slowReport.outcome_for) throw new Error('the upper-case report is not spelled differently');
 if (doneReport.chain_seq !== 102) throw new Error('row order changed: update the claims');
 console.log('revocation-summary fixtures written');

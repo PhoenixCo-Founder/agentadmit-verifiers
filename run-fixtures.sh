@@ -114,8 +114,18 @@ expect 1 "summary: a row given to another connection"   $S fixtures/revocation-s
 says "an exported column differs from the hashed text"  "summary: the moved row is named"
 expect 1 "summary: an outcome column contradicts the hash"  $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-outcome-copy.json
 says "the exported outcome differs from the hashed text"    "summary: the column is named"
+expect 1 "summary: a report without its outcome column"    $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-no-outcome-column.json
+says "the exported outcome differs from the hashed text"    "summary: the missing column is named"
+expect 1 "audit chain: a report without its outcome column" python3 verify_audit_chain.py fixtures/summary-audit-export-no-outcome-column.json
+expect 0 "summary: rows deleted, an older export given"     $S fixtures/revocation-summary-all-pruned.jwt $K $A
+says "no count was confirmed"                               "summary: an older export confirms nothing"
+expect 1 "summary: totals smaller than what is listed"      $S fixtures/revocation-summary-outcome-totals.jwt $K
+says "outcomes_reported.failed is 0, yet the file names 1"  "summary: the total is named"
+expect 1 "summary: the consent export of another app"       $S fixtures/revocation-summary-valid.jwt $K --ledger fixtures/summary-ledger-other-app.json
+says "ledger: this is an export of app app_other"           "summary: the other app's trail is named"
+expect 1 "receipt: the consent export of another app"       node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --ledger fixtures/summary-ledger-other-app.json
 expect 1 "summary: another row at the chain head"           $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-other-head.json
-says "the export has row 30000000-0000-4000-8000-000000000999 at position 117" "summary: the other row is named"
+says "the export has row 3000abcd-0000-4000-8000-000000000999 at position 117" "summary: the other row is named"
 expect 0 "summary: a row from before the audit chain"       $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-legacy.json
 says "the file counts 0, the export given holds 1"          "summary: its number is shown, not called matched"
 expect 0 "summary: an export of a later format"             $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-newer.json

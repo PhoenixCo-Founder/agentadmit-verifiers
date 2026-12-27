@@ -289,6 +289,25 @@ for (const r of before.last ? [before.last, ...listedChecks] : listedChecks) {
   if (r.outcome) claimRow(r.outcome, `the outcome of ${r.row_id}`);
   if (r.row_id === before.last?.row_id) check(isDeepStrictEqual(r, before.last), `before.last and the list entry of row ${r.row_id} differ`);
 }
+// The listed rows fit the totals: a count cannot be smaller than what is listed under it.
+const named = new Map([...listedChecks, ...(before.last ? [before.last] : [])].map((r) => [r.row_id, r]));
+for (const o of OUTCOMES) {
+  const seen = [...named.values()].filter((r) => r.outcome?.reported === o).length;
+  check(seen <= allowed.outcomes_reported[o], `outcomes_reported.${o} is ${allowed.outcomes_reported[o]}, yet the file names ${seen} such checks`);
+}
+for (const [name, g] of [['order_not_known', unknown], ['at_or_after', late]]) {
+  const open = g.rows.filter((r) => r.outcome === null).length;
+  check(open <= g.unresolved && g.listed - open <= g.count - g.unresolved, `${name}: the listed rows do not fit its ${g.unresolved} unresolved of ${g.count}`);
+}
+if (before.last) {
+  const { scope, outcome } = before.last;
+  const [group, held, list] = outcome === null
+    ? (scope === null ? ['unresolved.named_no_scope', before.unresolved.named_no_scope] : ['unresolved', before.unresolved.count, before.unresolved.rows])
+    : outcome.reported_at >= hi ? ['reported_after_revoke', before.reported_after_revoke.count, before.reported_after_revoke.rows]
+      : placeOf(outcome.reported_at) === 'order_not_known' ? ['reported_order_not_known', before.reported_order_not_known]
+        : ['count', before.count - before.reported_after_revoke.count - before.reported_order_not_known - before.unresolved.count - before.unresolved.named_no_scope];
+  check(held > 0 && (!list?.length || list[0].row_id === before.last.row_id), `before.last belongs under before.${group}, which does not hold it`);
+}
 for (const [name, group, place] of [['refused_after', refused, 'at_or_after'], ['refused_order_not_known', refusedUnknown, 'order_not_known']]) {
   for (const g of group.by_reason) {
     for (const r of [g.first, g.last]) claimRow(r, `a ${g.reason} refusal in ${name}`);
@@ -310,18 +329,17 @@ for (const [name, g] of [['before.reported_after_revoke', before.reported_after_
 
 /** The exported column that contradicts the hashed text it is a copy of, or
  * null. The hashed text decides every count; a copy that says something else
- * makes the export contradict itself. A column the export lacks is no copy. */
+ * makes the export contradict itself. A report without its three copies is
+ * incomplete; elsewhere a column the export lacks is no copy. */
 function wrongCopy(row, metadata, at) {
   if (row.timestamp !== undefined && micros(String(row.timestamp).replace(/\+00(:?00)?$/, 'Z').replace(' ', 'T')) !== at) return 'timestamp';
   if (row.metadata !== undefined && !isDeepStrictEqual(row.metadata, metadata)) return 'metadata';
   const report = row.status === 'outcome_reported';
-  const text = (v) => (v === null || v === undefined ? null : String(v));
-  // The service stores the reported row id as a UUID, the hashed text as the app spelled it.
-  const hashed = { outcome: text(metadata?.outcome), outcome_for: text(metadata?.outcome_for)?.toLowerCase() ?? null, status_class: text(metadata?.status_class) };
   for (const name of ['outcome', 'outcome_for', 'status_class']) {
-    if (row[name] === undefined) continue;
-    const shown = name === 'outcome_for' ? text(row[name])?.toLowerCase() ?? null : text(row[name]);
-    if (report ? shown !== hashed[name] : shown !== null && !(name === 'outcome' && shown === 'unreported')) return name;
+    let [shown, hashed] = [row[name] ?? null, metadata?.[name] ?? null];
+    // The service stores the reported row id as a UUID, the hashed text as the app spelled it.
+    if (name === 'outcome_for' && isStr(shown) && isStr(hashed)) [shown, hashed] = [shown.toLowerCase(), hashed.toLowerCase()];
+    if (report ? shown !== hashed : shown !== null && !(name === 'outcome' && shown === 'unreported')) return name;
   }
   return null;
 }
@@ -341,6 +359,7 @@ function hashedRow(row) {
   if (rest.length !== 3 || !isMicros(rest[1]) || rest[2] !== (row.prev_hash ?? '')) return 'the hashed text does not end in metadata, time and previous hash';
   let metadata;
   try { metadata = rest[0] === '' ? null : JSON.parse(rest[0]); } catch { return 'the hashed metadata is not JSON'; }
+  if (row.status === 'outcome_reported' && !(OUTCOMES.includes(metadata?.outcome) && isStr(metadata.outcome_for))) return 'an outcome report that does not say what it reports on which row';
   const copy = wrongCopy(row, metadata, rest[1]);
   if (copy) return `the exported ${copy} differs from the hashed text`;
   return { ref: { row_id: row.id, chain_seq: Number(row.chain_seq), row_hash: row.row_hash, at: rest[1] }, status: row.status, scope: row.scope_used || null, metadata };
@@ -481,6 +500,10 @@ function compareWithExport() {
     same(`other rows ${name}`, others, unclassified.length);
     if (unclassified.length) notes.push(`audit: statuses counted as other rows ${name}: ${[...new Set(unclassified.map((h) => h.status))].join(', ')}`);
   }
+  // The file counts nothing, so rows of an older or fuller export confirm nothing.
+  if (records.held_from === null && headSeq >= 0) {
+    return `no count was confirmed: the file says no row was held any more when it was made, and the audit export given still holds ${chain.length} up to its chain head`;
+  }
   return whole ? 'every count and listed row of the audit chain matched in the audit export' : 'counts and listed rows of the audit chain matched in the audit export given, which is not the whole stretch';
 }
 
@@ -488,6 +511,7 @@ function compareWithTrail() {
   const doc = readJson(opts['--ledger'], '--ledger');
   const events = Array.isArray(doc) ? doc : doc?.events;
   if (!Array.isArray(events)) unusable('--ledger has no events[]; pass the body of GET /api/v1/consent/export');
+  if (doc.app_id !== undefined && !check(doc.app_id === claims.app_id, `ledger: this is an export of app ${doc.app_id}, the summary names app ${claims.app_id}`)) return;
   noteVersion('ledger', doc, CONSENT_FORMAT);
   const trail = revoke.trail_row;
   if (!trail) { fails.push('ledger: the file names no trail row for this revoke, so there is nothing to compare'); return; }
@@ -505,6 +529,9 @@ function compareWithTrail() {
   try { m = JSON.parse(metadata); } catch { /* reported below */ }
   if (!check(f.length >= 13 && f[0] === 'v1' && m, 'ledger: chain_input is not in the v1 consent format')) return;
   check(f[1] === trail.row_id && f[2] === claims.app_id && event === 'connection_revoked' && environment === claims.environment && m.connection_id === claims.connection_id, 'ledger: the hashed row is not the revoke of this connection in this app and environment');
+  for (const [column, value] of [['event', event], ['actor', actor], ['app_id', f[2]], ['environment', environment]]) {
+    if (row[column] !== undefined && row[column] !== value) notes.push(`ledger: exported column ${column} (${JSON.stringify(row[column])}) differs from the hashed value; the hashed value was used`);
+  }
   check(createdAt === trail.at, 'ledger: the hashed time differs from the file\'s');
   // The hosted step and the kill switch are named by the row's actor.
   const by = { consent_page: 'user_at_consent_page', kill_switch: 'kill_switch' }[actor]

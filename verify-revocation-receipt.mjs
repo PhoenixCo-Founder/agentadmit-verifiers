@@ -97,9 +97,11 @@ function keyFor(kid) {
 
 // ---- ledger (consent export) ----
 let ledger = null;
+let ledgerApp;
 if (opt('--ledger')) {
   const doc = JSON.parse(fs.readFileSync(opt('--ledger'), 'utf8'));
   ledger = Array.isArray(doc) ? doc : doc.events;
+  ledgerApp = doc.app_id;
   if (!Array.isArray(ledger)) { console.log('FAIL: --ledger has no events[]; pass the body of GET /api/v1/consent/export'); process.exit(2); }
 }
 
@@ -160,7 +162,8 @@ function verifyOne({ jws }) {
     }
   }
 
-  if (ledger) {
+  if (ledger && ledgerApp !== undefined && ledgerApp !== claims.app_id) fails.push(`ledger: this is an export of app ${ledgerApp}, the receipt names app ${claims.app_id}`);
+  else if (ledger) {
     const row = ledger.find((e) => e && e.id === claims.ledger_event_id);
     if (!row) fails.push(`ledger: no event with id ${claims.ledger_event_id} in the export (combine every page first)`);
     else if (typeof row.chain_input !== 'string' || typeof row.row_hash !== 'string') fails.push('ledger: the named event is not chained (no chain_input or row_hash)');
