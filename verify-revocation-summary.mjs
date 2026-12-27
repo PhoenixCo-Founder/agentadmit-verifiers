@@ -76,6 +76,9 @@ function readJson(file, what) {
 
 const fails = [];
 const notes = [];
+/** What "before" and "at or after" are measured from; set with the line below. */
+let since = 'the revoke';
+let until = 'the revoke';
 const check = (ok, message) => { if (!ok) fails.push(message); return !!ok; };
 const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
@@ -89,9 +92,6 @@ function finish(claims, checked) {
     const { before, order_not_known: unknown, at_or_after: late } = claims.allowed;
     console.log(`PASS: ${label}: signed summary for app ${claims.app_id} (${claims.environment}), made ${claims.made_at}; ${checked}`);
     console.log(`  revoked at ${claims.revoke.revoked_at}, by ${claims.revoke.revoked_by}${claims.revoke.pending_exchange ? ', before the agent exchanged its one-time token' : ''}`);
-    // With a revoke dated by another clock the certain side starts at its trail row.
-    const since = claims.revoke.clock === 'application' && claims.revoke.trail_row ? `the revoke's trail row (${claims.revoke.trail_row.at})` : 'the revoke';
-    const until = since !== 'the revoke' && claims.revoke.trail_row.at < micros(claims.revoke.revoked_at) ? since : 'the revoke';
     console.log(`  allowed checks before ${until}: ${before.count}${before.last ? `, the last at ${before.last.at}` : ''}`);
     console.log(`    outcome reported by the app at or after ${since}: ${before.reported_after_revoke.count}${before.reported_order_not_known ? `, and ${before.reported_order_not_known} whose report has no known order to it` : ''}`);
     console.log(`    unresolved (no outcome reported): ${before.unresolved.count}, and ${before.unresolved.named_no_scope} more that named no scope`);
@@ -210,6 +210,9 @@ const revokedAt = micros(revoke.revoked_at);
 const trailAt = revoke.clock === 'application' ? revoke.trail_row?.at ?? null : null;
 const lo = trailAt !== null && trailAt < revokedAt ? trailAt : revokedAt;
 const hi = trailAt ?? revokedAt;
+// With a revoke dated by another clock the certain side starts at its trail row.
+if (trailAt !== null) since = `the revoke's trail row (${trailAt})`;
+if (lo !== revokedAt) until = since;
 const placeOf = (at) => (at >= hi ? 'at_or_after' : at < lo ? 'before' : 'order_not_known');
 
 // ---- the file agrees with itself ----
@@ -231,6 +234,7 @@ check(unknown.unresolved <= unknown.count && late.unresolved <= late.count, 'a g
 check(before.unresolved.not_listed_because === null || (reported === 0 && before.unresolved.listed === 0), 'not_listed_because says no outcome was reported, the counts say otherwise');
 if (lo === hi) check(unknown.count + before.reported_order_not_known + refusedUnknown.count + claims.other_rows_order_not_known === 0, 'one time divides before from after, yet some rows have no known order');
 const claimed = total + refused.count + refusedUnknown.count + claims.other_rows_after + claims.other_rows_order_not_known;
+if (records.chain_head === null) check(records.held_from === null, 'the file names no chain head, yet it says rows are held');
 if (records.held_from === null) check(claimed + records.reports_without_check === 0, 'the file says no row is held, yet it counts some');
 if (revoke.pending_exchange) check(claimed === 0, 'the grant was cancelled before use, yet the file holds checks');
 
@@ -294,6 +298,8 @@ function compareWithExport() {
     if (doc?.app_id !== undefined && !check(doc.app_id === claims.app_id, `audit: ${file} is an export of app ${doc.app_id}, the summary names app ${claims.app_id}`)) return null;
     if (!Array.isArray(rows)) unusable(`--audit: ${file} has no rows[]; pass the JSON body of GET /api/v1/audit/export`);
     if (doc.app_id === undefined) named = false;
+    const foreign = rows.find((r) => r?.app_id !== claims.app_id);
+    if (foreign && !check(false, `audit: ${file} holds a row of app ${foreign?.app_id}, the summary names app ${claims.app_id}`)) return null;
     for (const r of rows) {
       if (r?.app_id !== claims.app_id || r.chain_seq == null || (r.environment ?? 'unknown') !== claims.environment) continue;
       if (all.has(r.id) && !isDeepStrictEqual(all.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
@@ -301,10 +307,12 @@ function compareWithExport() {
     }
   }
   const chain = [...all.values()].filter((r) => Number(r.chain_seq) <= headSeq).sort((a, b) => a.chain_seq - b.chain_seq);
-  if (chain.length === 0 && headSeq >= 0 && records.held_from === null) {
+  if (chain.length === 0 && records.held_from === null) {
+    const none = `the audit export given holds no chained row of this app and environment${headSeq < 0 ? '' : ' up to the file\'s chain head'}, as the file says${named ? '' : ' (the export does not name its app)'}`;
+    if (headSeq < 0) return none;
     // Retention deleted every row; the head is kept apart and outlives them.
-    notes.push('audit: the file says no row was held any more, and the export given holds none of this app and environment up to its chain head. The head cannot be checked against a row');
-    return `the audit export holds no row of this app and environment, as the file says; its chain head is not checked${named ? '' : ', and the export does not name its app'}`;
+    notes.push('audit: the file says no row was held any more, so its chain head cannot be checked against a row');
+    return `${none}; its chain head is not checked`;
   }
   if (!check(chain.length > 0 || headSeq < 0, `audit: the export holds no chained row of app ${claims.app_id} (${claims.environment}) up to the file's chain head`)) return null;
 
@@ -364,23 +372,23 @@ function compareWithExport() {
       else if (group.count === found.length && found[i].row_id !== r.row_id) fails.push(`audit: ${name}: the file does not list the rows nearest to the revoke (row ${found[i].row_id} is left out or moved)`);
     });
   }
-  same('allowed checks before the revoke', before.count, heldBefore.length);
+  same(`allowed checks before ${until}`, before.count, heldBefore.length);
   if (before.last) check(isDeepStrictEqual(before.last, heldBefore.at(-1)), 'audit: the last allowed check before the revoke is another one in the export');
-  sameList('outcomes reported after the revoke', before.reported_after_revoke, heldBefore.filter((c) => c.outcome && c.outcome.reported_at >= hi).reverse());
+  sameList(`outcomes reported at or after ${since}`, before.reported_after_revoke, heldBefore.filter((c) => c.outcome && c.outcome.reported_at >= hi).reverse());
   same('outcomes reported at an unknown order to the revoke', before.reported_order_not_known, heldBefore.filter((c) => c.outcome && placeOf(c.outcome.reported_at) === 'order_not_known').length);
-  sameList('unresolved checks before the revoke', before.unresolved, openBefore.filter((c) => c.scope !== null).reverse());
+  sameList(`unresolved checks before ${until}`, before.unresolved, openBefore.filter((c) => c.scope !== null).reverse());
   same('unresolved checks that named no scope', before.unresolved.named_no_scope, openBefore.filter((c) => c.scope === null).length);
   sameList('checks of unknown order', unknown, at('order_not_known'));
   same('unresolved checks of unknown order', unknown.unresolved, open(at('order_not_known')).length);
-  sameList('allowed checks dated at or after the revoke', late, at('at_or_after'));
-  same('unresolved checks dated at or after the revoke', late.unresolved, open(at('at_or_after')).length);
+  sameList(`allowed checks dated at or after ${since}`, late, at('at_or_after'));
+  same(`unresolved checks dated at or after ${since}`, late.unresolved, open(at('at_or_after')).length);
   for (const o of OUTCOMES) same(`checks reported ${o}`, allowed.outcomes_reported[o], checks.filter((c) => c.outcome?.reported === o).length);
   const ids = new Set(held.map((h) => h.ref.row_id));
   same('reports whose check is no longer held', records.reports_without_check, [...reports.keys()].filter((id) => !ids.has(id)).length);
 
   const rest = held.filter((h) => ![...ALLOWED, 'outcome_reported'].includes(h.status));
   for (const [name, group, others, place] of [
-    ['after the revoke', refused, claims.other_rows_after, 'at_or_after'],
+    [`dated at or after ${since}`, refused, claims.other_rows_after, 'at_or_after'],
     ['of unknown order', refusedUnknown, claims.other_rows_order_not_known, 'order_not_known'],
   ]) {
     const here = rest.filter((h) => placeOf(h.ref.at) === place);

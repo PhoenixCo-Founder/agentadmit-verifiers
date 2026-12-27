@@ -99,7 +99,7 @@ says "its rows were not checked: pass --audit"          "summary: says so when n
 expect 0 "summary: two clocks, order not known"         $S fixtures/revocation-summary-two-clocks.jwt $K $A
 says "refused checks whose order to the revoke is not known: 1" "summary: a refusal between the two times is not called after"
 expect 1 "summary: refusals filed as other rows"         $S fixtures/revocation-summary-misfiled-refusal.jwt $K $A
-says "refused checks after the revoke (token_revoked): the file says 0, the export holds 3" "summary: the refusals are named"
+says "refused checks dated at or after the revoke (token_revoked): the file says 0, the export holds 3" "summary: the refusals are named"
 expect 0 "summary: every row deleted by retention"       $S fixtures/revocation-summary-all-pruned.jwt $K --audit fixtures/summary-audit-export-empty.json
 says "its chain head is not checked"                    "summary: says the head was not checked"
 expect 1 "summary: an empty export of another app"       $S fixtures/revocation-summary-all-pruned.jwt $K --audit fixtures/summary-audit-export-other-app.json
