@@ -89,14 +89,17 @@ function finish(claims, checked) {
     const { before, order_not_known: unknown, at_or_after: late } = claims.allowed;
     console.log(`PASS: ${label}: signed summary for app ${claims.app_id} (${claims.environment}), made ${claims.made_at}; ${checked}`);
     console.log(`  revoked at ${claims.revoke.revoked_at}, by ${claims.revoke.revoked_by}${claims.revoke.pending_exchange ? ', before the agent exchanged its one-time token' : ''}`);
-    console.log(`  allowed checks before the revoke: ${before.count}${before.last ? `, the last at ${before.last.at}` : ''}`);
-    console.log(`    outcome reported by the app after the revoke: ${before.reported_after_revoke.count}${before.reported_order_not_known ? `, and ${before.reported_order_not_known} whose report has no known order to it` : ''}`);
+    // With a revoke dated by another clock the certain side starts at its trail row.
+    const since = claims.revoke.clock === 'application' && claims.revoke.trail_row ? `the revoke's trail row (${claims.revoke.trail_row.at})` : 'the revoke';
+    const until = since !== 'the revoke' && claims.revoke.trail_row.at < micros(claims.revoke.revoked_at) ? since : 'the revoke';
+    console.log(`  allowed checks before ${until}: ${before.count}${before.last ? `, the last at ${before.last.at}` : ''}`);
+    console.log(`    outcome reported by the app at or after ${since}: ${before.reported_after_revoke.count}${before.reported_order_not_known ? `, and ${before.reported_order_not_known} whose report has no known order to it` : ''}`);
     console.log(`    unresolved (no outcome reported): ${before.unresolved.count}, and ${before.unresolved.named_no_scope} more that named no scope`);
     if (unknown.count) console.log(`  allowed checks whose order to the revoke is not known: ${unknown.count}, unresolved ${unknown.unresolved}`);
-    console.log(`  allowed checks dated at or after the revoke: ${late.count}, unresolved ${late.unresolved}`);
-    console.log(`  refused checks after the revoke: ${claims.refused_after.count}${claims.refused_after.by_reason.map((g) => `; ${g.reason} ${g.count}, last at ${g.last.at}`).join('')}`);
+    console.log(`  allowed checks dated at or after ${since}: ${late.count}, unresolved ${late.unresolved}`);
+    console.log(`  refused checks dated at or after ${since}: ${claims.refused_after.count}${claims.refused_after.by_reason.map((g) => `; ${g.reason} ${g.count}, last at ${g.last.at}`).join('')}`);
     if (claims.refused_order_not_known.count) console.log(`  refused checks whose order to the revoke is not known: ${claims.refused_order_not_known.count}`);
-    if (claims.other_rows_after) console.log(`  other rows after the revoke, not classified by the file: ${claims.other_rows_after}`);
+    if (claims.other_rows_after) console.log(`  other rows dated at or after ${since}, not classified by the file: ${claims.other_rows_after}`);
     if (claims.other_rows_order_not_known) console.log(`  other rows whose order to the revoke is not known: ${claims.other_rows_order_not_known}`);
     console.log('  limits the file states about itself:');
     for (const l of claims.limits) console.log(`    - ${l}`);
@@ -284,10 +287,13 @@ function hashedRow(row) {
 
 function compareWithExport() {
   const all = new Map();
+  let named = true;
   for (const file of opts['--audit']) {
     const doc = readJson(file, '--audit');
     const rows = Array.isArray(doc) ? doc : doc?.rows;
+    if (doc?.app_id !== undefined && !check(doc.app_id === claims.app_id, `audit: ${file} is an export of app ${doc.app_id}, the summary names app ${claims.app_id}`)) return null;
     if (!Array.isArray(rows)) unusable(`--audit: ${file} has no rows[]; pass the JSON body of GET /api/v1/audit/export`);
+    if (doc.app_id === undefined) named = false;
     for (const r of rows) {
       if (r?.app_id !== claims.app_id || r.chain_seq == null || (r.environment ?? 'unknown') !== claims.environment) continue;
       if (all.has(r.id) && !isDeepStrictEqual(all.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
@@ -297,8 +303,8 @@ function compareWithExport() {
   const chain = [...all.values()].filter((r) => Number(r.chain_seq) <= headSeq).sort((a, b) => a.chain_seq - b.chain_seq);
   if (chain.length === 0 && headSeq >= 0 && records.held_from === null) {
     // Retention deleted every row; the head is kept apart and outlives them.
-    notes.push('audit: the file says no row was held any more, and the export holds none. The chain head it names cannot be checked against a row');
-    return 'the audit export holds no row, as the file says; its chain head is not checked';
+    notes.push('audit: the file says no row was held any more, and the export given holds none of this app and environment up to its chain head. The head cannot be checked against a row');
+    return `the audit export holds no row of this app and environment, as the file says; its chain head is not checked${named ? '' : ', and the export does not name its app'}`;
   }
   if (!check(chain.length > 0 || headSeq < 0, `audit: the export holds no chained row of app ${claims.app_id} (${claims.environment}) up to the file's chain head`)) return null;
 

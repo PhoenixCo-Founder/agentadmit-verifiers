@@ -102,6 +102,8 @@ expect 1 "summary: refusals filed as other rows"         $S fixtures/revocation-
 says "refused checks after the revoke (token_revoked): the file says 0, the export holds 3" "summary: the refusals are named"
 expect 0 "summary: every row deleted by retention"       $S fixtures/revocation-summary-all-pruned.jwt $K --audit fixtures/summary-audit-export-empty.json
 says "its chain head is not checked"                    "summary: says the head was not checked"
+expect 1 "summary: an empty export of another app"       $S fixtures/revocation-summary-all-pruned.jwt $K --audit fixtures/summary-audit-export-other-app.json
+says "is an export of app app_other"                    "summary: the other app is named"
 expect 1 "summary: in-flight check edited out after signing" $S fixtures/revocation-summary-tampered.jwt $K
 expect 1 "summary: another key under the same kid"      $S fixtures/revocation-summary-valid.jwt --keys fixtures/summary-signing-keys-wrong-key.json
 expect 0 "summary: one in-flight check short, no export" $S fixtures/revocation-summary-fewer-in-flight.jwt $K

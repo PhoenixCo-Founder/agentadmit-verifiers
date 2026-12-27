@@ -17,6 +17,7 @@
  *   revocation-summary-wrong-sum.jwt   signed, its counts do not add up            FAIL without --audit
  *   revocation-summary-misfiled-refusal.jwt  signed, refusals filed as other rows  FAIL with --audit
  *   revocation-summary-all-pruned.jwt + summary-audit-export-empty.json  no row held any more  PASS, head not checked
+ *   summary-audit-export-other-app.json  an empty export of another app           FAIL (names the app)
  *   summary-audit-export-altered.json  a row given to another connection           FAIL (row)
  *   summary-audit-export-filtered.json this connection's rows only                 PASS, with a note
  *   summary-audit-export-late-start.json  the oldest rows are gone                 FAIL (counts), says why
@@ -180,6 +181,7 @@ writeText('revocation-summary-all-pruned.jwt', sign(edit((c) => {
   c.refused_after = { count: 0, by_reason: [] };
 })));
 writeJson('summary-audit-export-empty.json', page([]));
+writeJson('summary-audit-export-other-app.json', { ...page([]), app_id: 'app_other' });
 
 if (doneReport.chain_seq !== 102) throw new Error('row order changed: update the claims');
 console.log('revocation-summary fixtures written');

@@ -4,13 +4,13 @@
     {
       "kid": "app_fixture_k1",
       "kty": "RSA",
-      "n": "2S4R8IdKgUlS7xxkK34KxC8i6lQ_AO84zI649lqwIOrj-bw8oE96FhBtTALOrxniQMFkTw5fpiyA7-xYqwIDaiogBy9I8_quj996OFuAAoYYbOKJvaAbLPquYxeyzUo1pXpQWq35udyfAUHyM-8Wo6J0gP9fShtblBlGRUJi8YKeYllJH0jtkEgcutTyY7jj_aqiDCgsr0Hvs_kUQtWi0Fx_a7UhOV6758tKttQKeR6YpyT5HB-BF-XOZmg6AePQRaugpn934buaAf9YOJWDmZUtsx--t6VueFBhy-YsIuue2rCP_v4UHKypJ1Leii_043ZGFH7-g9t-82IJMmVUrQ",
+      "n": "8OZ4kO42DsrQnAHLAijuo2yZMixEYcDKS73vMG8kiJ0JeAAbEatISig9lFcLdIzRAQ2kKumyZsDpaDeFx6SQQHeHnV0IzoKN-Xm3zxJarOeGxVnxYOHFcmhE_rUOZcjuR19MiJ9pM2T0tGOyYq5gnz_i3i-PstnUS1Jc74oApZMJtx-R-a04vwr9BUPnl5-fPaS1CcxcThNC9pH6HD4CKSS3ZgnuM5dLQ4ugZ7NUBt_KjIIU9bqWnPx-HTLX5cPtc9-jsVUzIthZbI8BHLG1a1y5UoHT7a433yIhKBzb5MeGdt-AzmpxTxamcgWCJk_sL9zSm0nl2WyWjrXQNSMJNQ",
       "e": "AQAB",
       "alg": "RS256",
       "use": "sig",
       "state": "active",
       "version": 1,
-      "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2S4R8IdKgUlS7xxkK34K\nxC8i6lQ/AO84zI649lqwIOrj+bw8oE96FhBtTALOrxniQMFkTw5fpiyA7+xYqwID\naiogBy9I8/quj996OFuAAoYYbOKJvaAbLPquYxeyzUo1pXpQWq35udyfAUHyM+8W\no6J0gP9fShtblBlGRUJi8YKeYllJH0jtkEgcutTyY7jj/aqiDCgsr0Hvs/kUQtWi\n0Fx/a7UhOV6758tKttQKeR6YpyT5HB+BF+XOZmg6AePQRaugpn934buaAf9YOJWD\nmZUtsx++t6VueFBhy+YsIuue2rCP/v4UHKypJ1Leii/043ZGFH7+g9t+82IJMmVU\nrQIDAQAB\n-----END PUBLIC KEY-----\n"
+      "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8OZ4kO42DsrQnAHLAiju\no2yZMixEYcDKS73vMG8kiJ0JeAAbEatISig9lFcLdIzRAQ2kKumyZsDpaDeFx6SQ\nQHeHnV0IzoKN+Xm3zxJarOeGxVnxYOHFcmhE/rUOZcjuR19MiJ9pM2T0tGOyYq5g\nnz/i3i+PstnUS1Jc74oApZMJtx+R+a04vwr9BUPnl5+fPaS1CcxcThNC9pH6HD4C\nKSS3ZgnuM5dLQ4ugZ7NUBt/KjIIU9bqWnPx+HTLX5cPtc9+jsVUzIthZbI8BHLG1\na1y5UoHT7a433yIhKBzb5MeGdt+AzmpxTxamcgWCJk/sL9zSm0nl2WyWjrXQNSMJ\nNQIDAQAB\n-----END PUBLIC KEY-----\n"
     }
   ]
 }
