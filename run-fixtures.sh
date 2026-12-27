@@ -123,11 +123,20 @@ expect 1 "summary: totals smaller than what is listed"      $S fixtures/revocati
 says "outcomes_reported.failed is 0, yet the file names 1"  "summary: the total is named"
 expect 1 "summary: the consent export of another app"       $S fixtures/revocation-summary-valid.jwt $K --ledger fixtures/summary-ledger-other-app.json
 says "ledger: this is an export of app app_other"           "summary: the other app's trail is named"
-expect 1 "receipt: the consent export of another app"       node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --ledger fixtures/summary-ledger-other-app.json
+expect 1 "receipt: the consent export of another app"       node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --ledger fixtures/revocation-ledger-other-app.json
+says "ledger: this is an export of app app_other"           "receipt: the other app's trail is named"
 expect 1 "summary: another row at the chain head"           $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-other-head.json
 says "the export has row 3000abcd-0000-4000-8000-000000000999 at position 117" "summary: the other row is named"
 expect 0 "summary: a row from before the audit chain"       $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-legacy.json
 says "the file counts 0, the export given holds 1"          "summary: its number is shown, not called matched"
+expect 1 "summary: an outcome report outside the chain"     $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-unchained-report.json
+says "it is not a row from before it (an outcome report)"   "summary: the report outside the chain is named"
+expect 1 "audit chain: an outcome report outside the chain" python3 verify_audit_chain.py fixtures/summary-audit-export-unchained-report.json
+expect 0 "audit chain: a row from before the chain"         python3 verify_audit_chain.py fixtures/summary-audit-export-legacy.json
+expect 1 "summary: two reports for one check"               $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-two-reports.json
+says "both report an outcome for check"                     "summary: both reports are named"
+expect 1 "summary: more refusals than positions"            $S fixtures/revocation-summary-crowded-refusals.jwt $K
+says "4 rows do not fit between positions 114 and 116"      "summary: the crowded count is named"
 expect 0 "summary: an export of a later format"             $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-newer.json
 says "format_version 3 is newer than this verifier supports" "summary: the later format is named"
 expect 1 "summary: one check listed at two positions"       $S fixtures/revocation-summary-listed-twice.jwt $K

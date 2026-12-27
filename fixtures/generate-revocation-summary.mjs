@@ -25,6 +25,9 @@
  *   summary-ledger-other-app.json      the consent export of another app           FAIL (names the app)
  *   summary-audit-export-other-head.json  another row at the file's chain head      FAIL (names both)
  *   summary-audit-export-legacy.json   one row from before the audit chain         PASS, its number shown as not checked
+ *   summary-audit-export-unchained-report.json  an outcome report outside the chain  FAIL (row)
+ *   summary-audit-export-two-reports.json  two reports for one check, both hashed  FAIL (names both)
+ *   revocation-summary-crowded-refusals.jwt  signed, more refusals than positions   FAIL without --audit
  *   summary-audit-export-newer.json    an export of a later format_version         PASS, with a warning
  *   revocation-summary-listed-twice.jwt  signed, one check listed at two positions FAIL without --audit
  *   summary-audit-export-filtered.json this connection's rows only                 PASS, with a note
@@ -112,6 +115,13 @@ writeJson('summary-audit-export-no-outcome-column.json', page(rows.map((r) => { 
 }
 const legacyRow = { ...openOld, id: '3000abcd-0000-4000-8000-000000000000', timestamp: '2026-07-01T12:00:00+00:00', chain_seq: null, environment: null, outcome: null, prev_hash: null, row_hash: null, chain_input: null };
 writeJson('summary-audit-export-legacy.json', page([legacyRow, ...rows]));
+writeJson('summary-audit-export-unchained-report.json', page([{ ...legacyRow, status: 'outcome_reported', outcome: 'failed', outcome_for: openOld.id, metadata: { outcome: 'failed', outcome_for: openOld.id, status_class: null } }, ...rows]));
+{
+  // The report on the slow check, written again to speak of the first check too.
+  const metadata = { outcome: 'executed', outcome_for: done.id, status_class: '2xx' };
+  const chain_input = slowReport.chain_input.replace(JSON.stringify(slowReport.metadata), JSON.stringify(metadata));
+  writeJson('summary-audit-export-two-reports.json', page(rows.map((r) => (r === slowReport ? { ...r, metadata, outcome_for: done.id, chain_input, row_hash: sha256hex(chain_input) } : r))));
+}
 writeJson('summary-audit-export-newer.json', { ...page(rows), format_version: 3 });
 
 // ---- the consent trail row of the revoke ----
@@ -173,6 +183,7 @@ writeText('revocation-summary-fewer-in-flight.jwt', sign(fewer));
 }
 writeText('revocation-summary-wrong-sum.jwt', sign(edit((c) => { c.allowed.before.unresolved.named_no_scope = 0; })));
 writeText('revocation-summary-outcome-totals.jwt', sign(edit((c) => { c.allowed.outcomes_reported = { executed: 3, failed: 0, unknown: 0 }; })));
+writeText('revocation-summary-crowded-refusals.jwt', sign(edit((c) => { c.refused_after.count = 4; c.refused_after.by_reason[0].count = 4; })));
 // One check at two positions, every count still adding up.
 writeText('revocation-summary-listed-twice.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[1].row_id = flight1.id; })));
 // The same revoke, its time from an application clock running behind: rows

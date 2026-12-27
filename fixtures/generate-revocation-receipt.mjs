@@ -16,6 +16,7 @@
  *   revocation-receipt-tampered.jwt   payload edited after signing                FAIL (signature)
  *   signing-keys-wrong-key.json       another key under the same kid              FAIL (signature)
  *   revocation-receipt-valid.jwt --expect another connection (a replayed record) FAIL (--expect)
+ *   revocation-ledger-other-app.json   the same events in an export that names another app   FAIL (names the app)
  *   revocation-ledger-altered.json    the revoke row's chain_input edited         FAIL (row hash)
  *   revocation-receipt-other-row.jwt  signed, but names another connection's row  FAIL (ledger connection id)
  *   revocation-receipt-no-typ.jwt     signed JWT without the receipt typ          FAIL (typ)
@@ -81,6 +82,7 @@ writeJson('signing-keys.json', jwks(publicKey, KID));
 writeText('revocation-public-key.pem', publicKey.export({ type: 'spki', format: 'pem' }).trim());
 writeJson('signing-keys-wrong-key.json', jwks(other.publicKey, KID));
 writeJson('revocation-ledger.json', ledgerDoc);
+writeJson('revocation-ledger-other-app.json', { ...ledgerDoc, app_id: 'app_other' });
 
 writeJson('revocation-answer-bulk.json', {
   ok: true, revoked_count: 2, connection_ids: ['conn_fixture0001', 'conn_fixture0002'], revoked_at: '2026-12-15T21:00:00.000Z', tokens_revoked: true,

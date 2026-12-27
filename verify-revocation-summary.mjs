@@ -313,6 +313,7 @@ for (const [name, group, place] of [['refused_after', refused, 'at_or_after'], [
     for (const r of [g.first, g.last]) claimRow(r, `a ${g.reason} refusal in ${name}`);
     check(placeOf(g.first.at) === place && placeOf(g.last.at) === place, `${name} ${g.reason}: a row is dated outside its group (before is earlier than ${lo}, after is from ${hi})`);
     check(g.last.chain_seq <= headSeq && (g.count === 1 ? isDeepStrictEqual(g.first, g.last) : g.first.chain_seq < g.last.chain_seq), `${name} ${g.reason}: first and last do not fit the count`);
+    check(g.count <= g.last.chain_seq - g.first.chain_seq + 1, `${name} ${g.reason}: ${g.count} rows do not fit between positions ${g.first.chain_seq} and ${g.last.chain_seq}`);
   }
 }
 if (records.chain_head) {
@@ -332,7 +333,7 @@ for (const [name, g] of [['before.reported_after_revoke', before.reported_after_
  * makes the export contradict itself. A report without its three copies is
  * incomplete; elsewhere a column the export lacks is no copy. */
 function wrongCopy(row, metadata, at) {
-  if (row.timestamp !== undefined && micros(String(row.timestamp).replace(/\+00(:?00)?$/, 'Z').replace(' ', 'T')) !== at) return 'timestamp';
+  if (row.timestamp !== undefined && micros(isStr(row.timestamp) && row.timestamp.replace(/\+00(:?00)?$/, 'Z').replace(' ', 'T')) !== at) return 'timestamp';
   if (row.metadata !== undefined && !isDeepStrictEqual(row.metadata, metadata)) return 'metadata';
   const report = row.status === 'outcome_reported';
   for (const name of ['outcome', 'outcome_for', 'status_class']) {
@@ -384,6 +385,12 @@ function compareWithExport() {
       if (!check(r.app_id === claims.app_id, `audit: ${file} holds a row of app ${r.app_id}, the summary names app ${claims.app_id}`)) return null;
     }
     for (const r of rows) {
+      // Older than the chain means no chain field at all, and no outcome report: those came later.
+      const isReport = r.status === 'outcome_reported' || OUTCOMES.includes(r.outcome) || (r.outcome_for ?? r.metadata?.outcome_for ?? null) !== null;
+      if (r.chain_seq === null && (isReport || [r.prev_hash, r.row_hash, r.chain_input].some((v) => (v ?? null) !== null))) {
+        fails.push(`audit: row ${r.id} has no position in the chain, yet it is not a row from before it (${isReport ? 'an outcome report' : 'it carries a hash'})`);
+        continue;
+      }
       if (r.chain_seq === null && r.connection_id === claims.connection_id) legacy.add(r.id);
       if (r.chain_seq === null || (r.environment ?? 'unknown') !== claims.environment) continue;
       if (all.has(r.id) && !isDeepStrictEqual(all.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
@@ -446,7 +453,13 @@ function compareWithExport() {
   if (!whole) notes.push(`audit: the export is not the whole stretch the file covers: ${why}. A row missing from both would not show here; export the whole app and environment without filters`);
 
   const reports = new Map();
-  for (const h of held) if (h.status === 'outcome_reported') reports.set(String(h.metadata?.outcome_for).toLowerCase(), h); // stored as the app spelled it
+  for (const h of held) {
+    if (h.status !== 'outcome_reported') continue;
+    const target = h.metadata.outcome_for.toLowerCase(); // stored as the app spelled it
+    // The service keeps one report per check, so a second one is not its record.
+    check(!reports.has(target), `audit: rows ${reports.get(target)?.ref.row_id} and ${h.ref.row_id} both report an outcome for check ${target}`);
+    reports.set(target, h);
+  }
   const checks = held.filter((h) => ALLOWED.includes(h.status)).map((h) => {
     const o = reports.get(h.ref.row_id);
     return { ...h.ref, scope: h.scope, outcome: o ? { reported: o.metadata.outcome, reported_at: o.ref.at, row_id: o.ref.row_id, chain_seq: o.ref.chain_seq, row_hash: o.ref.row_hash } : null };
