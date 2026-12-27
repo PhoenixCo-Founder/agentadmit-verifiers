@@ -241,7 +241,7 @@ if (revoke.pending_exchange) check(claimed === 0, 'the grant was cancelled befor
 function checkRows(name, rows, { place, order, extra = () => true }) {
   rows.forEach((r, i) => {
     const at = `${name}: row ${r.row_id}`;
-    check(placeOf(r.at) === place, `${at} is dated on the other side of the revoke (${r.at})`);
+    check(placeOf(r.at) === place, `${at} is dated outside its group (${r.at}; before is earlier than ${lo}, after is from ${hi})`);
     check(extra(r), `${at} does not belong in this group`);
     check(r.at >= records.held_from, `${at} is older than the oldest row the file says is held`);
     check(r.chain_seq <= headSeq && (r.outcome === null || (r.outcome.chain_seq <= headSeq && r.outcome.chain_seq > r.chain_seq)), `${at} is outside the chain the file covers`);
@@ -260,7 +260,7 @@ for (const r of [...before.reported_after_revoke.rows, ...before.unresolved.rows
 }
 for (const [name, group, place] of [['refused_after', refused, 'at_or_after'], ['refused_order_not_known', refusedUnknown, 'order_not_known']]) {
   for (const g of group.by_reason) {
-    check(placeOf(g.first.at) === place && placeOf(g.last.at) === place, `${name} ${g.reason}: a row is dated on the other side of the revoke`);
+    check(placeOf(g.first.at) === place && placeOf(g.last.at) === place, `${name} ${g.reason}: a row is dated outside its group (before is earlier than ${lo}, after is from ${hi})`);
     check(g.last.chain_seq <= headSeq && (g.count === 1 ? isDeepStrictEqual(g.first, g.last) : g.first.chain_seq < g.last.chain_seq), `${name} ${g.reason}: first and last do not fit the count`);
   }
 }
@@ -298,17 +298,20 @@ function compareWithExport() {
     if (doc?.app_id !== undefined && !check(doc.app_id === claims.app_id, `audit: ${file} is an export of app ${doc.app_id}, the summary names app ${claims.app_id}`)) return null;
     if (!Array.isArray(rows)) unusable(`--audit: ${file} has no rows[]; pass the JSON body of GET /api/v1/audit/export`);
     if (doc.app_id === undefined) named = false;
-    const foreign = rows.find((r) => r?.app_id !== claims.app_id);
-    if (foreign && !check(false, `audit: ${file} holds a row of app ${foreign?.app_id}, the summary names app ${claims.app_id}`)) return null;
     for (const r of rows) {
-      if (r?.app_id !== claims.app_id || r.chain_seq == null || (r.environment ?? 'unknown') !== claims.environment) continue;
+      if (!r || typeof r !== 'object') unusable(`--audit: ${file} holds an entry that is not a row`);
+      if (!check(r.app_id === claims.app_id, `audit: ${file} holds a row of app ${r.app_id}, the summary names app ${claims.app_id}`)) return null;
+    }
+    for (const r of rows) {
+      if (r.chain_seq == null || (r.environment ?? 'unknown') !== claims.environment) continue;
       if (all.has(r.id) && !isDeepStrictEqual(all.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
       all.set(r.id, r);
     }
   }
   const chain = [...all.values()].filter((r) => Number(r.chain_seq) <= headSeq).sort((a, b) => a.chain_seq - b.chain_seq);
   if (chain.length === 0 && records.held_from === null) {
-    const none = `the audit export given holds no chained row of this app and environment${headSeq < 0 ? '' : ' up to the file\'s chain head'}, as the file says${named ? '' : ' (the export does not name its app)'}`;
+    // Rows stored after the file was made are fine, but nothing was compared.
+    const none = `no row was compared: the file says none was held for this app and environment, and the audit export given holds ${all.size ? `only ${all.size} from after it` : 'none'}${named ? '' : ' (it does not name its app)'}`;
     if (headSeq < 0) return none;
     // Retention deleted every row; the head is kept apart and outlives them.
     notes.push('audit: the file says no row was held any more, so its chain head cannot be checked against a row');
@@ -373,7 +376,7 @@ function compareWithExport() {
     });
   }
   same(`allowed checks before ${until}`, before.count, heldBefore.length);
-  if (before.last) check(isDeepStrictEqual(before.last, heldBefore.at(-1)), 'audit: the last allowed check before the revoke is another one in the export');
+  if (before.last) check(isDeepStrictEqual(before.last, heldBefore.at(-1)), `audit: the last allowed check before ${until} is another one in the export`);
   sameList(`outcomes reported at or after ${since}`, before.reported_after_revoke, heldBefore.filter((c) => c.outcome && c.outcome.reported_at >= hi).reverse());
   same('outcomes reported at an unknown order to the revoke', before.reported_order_not_known, heldBefore.filter((c) => c.outcome && placeOf(c.outcome.reported_at) === 'order_not_known').length);
   sameList(`unresolved checks before ${until}`, before.unresolved, openBefore.filter((c) => c.scope !== null).reverse());
