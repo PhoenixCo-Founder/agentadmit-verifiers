@@ -10,7 +10,7 @@ They exist so that an auditor, a customer's security team, or anyone holding an 
 | `verify_audit_chain.py` | `GET /api/v1/audit/export` | Every verified call in the per-call audit trail is intact, ordered, and continuous; a first row that points into pruned history is reported as an anchor, not a failure. |
 | `verify-consent-evidence.mjs` | `GET /api/v1/connections/{id}/evidence?include_raw=true`, a consent export, or a bare evidence object | A user-verified WebAuthn ceremony (Face ID, Touch ID, Windows Hello, a security key) signed a commitment to the exact recorded parameters: a grant, a confirm-each-time action, a consent-switch change, or a protective-boundary change. |
 | `verify-revocation-receipt.mjs` | A revoke answer (`POST /api/v1/revoke`, single or bulk), the `.jwt` file the hosted review step saves, plus the app's public keys from `GET /api/v1/apps/{app_id}/signing-keys` and optionally a consent export | The app's signing key signed this record of when the app revoked the agent's access, and (with `--ledger`) the record points at that `connection_revoked` row of the consent trail, whose hash is recomputed. |
-| `verify-revocation-summary.mjs` | `GET /api/v1/connections/{id}/revocation-summary` or the `.jwt` file the dashboard saves, plus the app's public keys, and optionally an audit export and a consent export | The app's signing key signed this account of the app's check records around a revoke, and (with `--audit`) every count and listed row in it equals what the export holds. |
+| `verify-revocation-summary.mjs` | `GET /api/v1/connections/{id}/revocation-summary` or the `.jwt` file the dashboard saves, plus the app's public keys, and optionally an audit export and a consent export | The app's signing key signed this summary of the app's check records around a revoke, and (with `--audit`) every count and listed row in it equals what the export holds. |
 
 ## Run
 
@@ -46,6 +46,8 @@ curl -s 'https://agentadmit.com/api/v1/connections/conn_.../revocation-summary' 
   -H "Authorization: Bearer $AGENTADMIT_API_KEY" -o summary.json
 node verify-revocation-summary.mjs summary.json --keys signing-keys.json --audit audit-export.json --ledger consent-export.json
 ```
+
+Both exports take the app's API key, or the app owner's dashboard session with `app_id=app_...` added. A Test Mode key reads only the test records: ask with `environment=test` (any other value answers `test_key_export_restricted`). Check the summary of a Test Mode connection against a test export, and the summary of a live connection against a live one.
 
 Exports are paginated. Concatenate pages in export order before verifying. For continuity checks export the whole app/environment segment for your window; the `connection_id` and `app_user_id` filters intentionally skip interleaved rows and will look like gaps.
 
