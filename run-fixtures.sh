@@ -135,6 +135,12 @@ expect 1 "audit chain: an outcome report outside the chain" python3 verify_audit
 expect 0 "audit chain: a row from before the chain"         python3 verify_audit_chain.py fixtures/summary-audit-export-legacy.json
 expect 1 "summary: two reports for one check"               $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-two-reports.json
 says "both report an outcome for check"                     "summary: both reports are named"
+expect 1 "summary: a report that names itself"              $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-self-report.json
+says "which is not an earlier allowed check of its connection" "summary: the self-report is named"
+expect 1 "summary: a second report, another connection"     $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-report-elsewhere.json
+says "both report an outcome for check"                     "summary: the report filed elsewhere is named"
+expect 1 "summary: a refusal older than the rows held"      $S fixtures/revocation-summary-older-refusal.jwt $K
+says "is older than the oldest row the file says is held"   "summary: the older refusal is named"
 expect 1 "summary: more refusals than positions"            $S fixtures/revocation-summary-crowded-refusals.jwt $K
 says "4 rows do not fit between positions 114 and 116"      "summary: the crowded count is named"
 expect 0 "summary: an export of a later format"             $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-newer.json

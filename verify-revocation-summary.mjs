@@ -255,6 +255,7 @@ function checkRows(name, rows, { place, order, extra = () => true }) {
     check(extra(r), `${at} does not belong in this group`);
     check(r.at >= records.held_from, `${at} is older than the oldest row the file says is held`);
     check(r.chain_seq <= headSeq && (r.outcome === null || (r.outcome.chain_seq <= headSeq && r.outcome.chain_seq > r.chain_seq)), `${at} is outside the chain the file covers`);
+    check(r.outcome === null || r.outcome.reported_at >= r.at, `${at}: its outcome is dated before the check`);
     if (i > 0) check(order * (r.chain_seq - rows[i - 1].chain_seq) > 0, `${at} is out of order or listed twice`);
   });
 }
@@ -311,6 +312,7 @@ if (before.last) {
 for (const [name, group, place] of [['refused_after', refused, 'at_or_after'], ['refused_order_not_known', refusedUnknown, 'order_not_known']]) {
   for (const g of group.by_reason) {
     for (const r of [g.first, g.last]) claimRow(r, `a ${g.reason} refusal in ${name}`);
+    check(g.first.at >= records.held_from && g.last.at >= records.held_from, `${name} ${g.reason}: a row is older than the oldest row the file says is held`);
     check(placeOf(g.first.at) === place && placeOf(g.last.at) === place, `${name} ${g.reason}: a row is dated outside its group (before is earlier than ${lo}, after is from ${hi})`);
     check(g.last.chain_seq <= headSeq && (g.count === 1 ? isDeepStrictEqual(g.first, g.last) : g.first.chain_seq < g.last.chain_seq), `${name} ${g.reason}: first and last do not fit the count`);
     check(g.count <= g.last.chain_seq - g.first.chain_seq + 1, `${name} ${g.reason}: ${g.count} rows do not fit between positions ${g.first.chain_seq} and ${g.last.chain_seq}`);
@@ -452,13 +454,20 @@ function compareWithExport() {
       : 'rows between its first and last are missing (a filtered export, or a page left out)';
   if (!whole) notes.push(`audit: the export is not the whole stretch the file covers: ${why}. A row missing from both would not show here; export the whole app and environment without filters`);
 
+  // The service keeps one report per check, stored after an allowed check of the
+  // same connection. Looked at over the whole export: a report filed under
+  // another connection must not go missing unseen.
   const reports = new Map();
-  for (const h of held) {
+  const reportOf = new Map();
+  const mine = new Set(held);
+  for (const [i, h] of hashed.entries()) {
     if (h.status !== 'outcome_reported') continue;
     const target = h.metadata.outcome_for.toLowerCase(); // stored as the app spelled it
-    // The service keeps one report per check, so a second one is not its record.
-    check(!reports.has(target), `audit: rows ${reports.get(target)?.ref.row_id} and ${h.ref.row_id} both report an outcome for check ${target}`);
-    reports.set(target, h);
+    const source = all.get(target);
+    check(!reportOf.has(target), `audit: rows ${reportOf.get(target)} and ${h.ref.row_id} both report an outcome for check ${target}`);
+    check(!source || (ALLOWED.includes(source.status) && source.chain_seq < h.ref.chain_seq && source.connection_id === chain[i].connection_id), `audit: row ${h.ref.row_id} reports an outcome for row ${target}, which is not an earlier allowed check of its connection`);
+    reportOf.set(target, h.ref.row_id);
+    if (mine.has(h)) reports.set(target, h);
   }
   const checks = held.filter((h) => ALLOWED.includes(h.status)).map((h) => {
     const o = reports.get(h.ref.row_id);

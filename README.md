@@ -14,7 +14,7 @@ They exist so that an auditor, a customer's security team, or anyone holding an 
 
 ## Run
 
-Python 3.8+ and Node.js 18+; standard library only.
+Python 3.8+ and Node.js 18+; standard library only, with one exception: checking a signed chain-head anchor (`verify_audit_chain.py --verify-anchor`), and so the full self-test, needs the Python package `cryptography`.
 
 ```bash
 # consent trail

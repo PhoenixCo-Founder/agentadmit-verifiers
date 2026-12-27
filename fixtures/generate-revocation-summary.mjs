@@ -28,6 +28,9 @@
  *   summary-audit-export-unchained-report.json  an outcome report outside the chain  FAIL (row)
  *   summary-audit-export-two-reports.json  two reports for one check, both hashed  FAIL (names both)
  *   revocation-summary-crowded-refusals.jwt  signed, more refusals than positions   FAIL without --audit
+ *   summary-audit-export-self-report.json  a report that names itself, hashed      FAIL (row)
+ *   summary-audit-export-report-elsewhere.json  a second report for a check, under another connection  FAIL (names both)
+ *   revocation-summary-older-refusal.jwt  signed, a refusal older than the oldest row held  FAIL without --audit
  *   summary-audit-export-newer.json    an export of a later format_version         PASS, with a warning
  *   revocation-summary-listed-twice.jwt  signed, one check listed at two positions FAIL without --audit
  *   summary-audit-export-filtered.json this connection's rows only                 PASS, with a note
@@ -116,12 +119,15 @@ writeJson('summary-audit-export-no-outcome-column.json', page(rows.map((r) => { 
 const legacyRow = { ...openOld, id: '3000abcd-0000-4000-8000-000000000000', timestamp: '2026-07-01T12:00:00+00:00', chain_seq: null, environment: null, outcome: null, prev_hash: null, row_hash: null, chain_input: null };
 writeJson('summary-audit-export-legacy.json', page([legacyRow, ...rows]));
 writeJson('summary-audit-export-unchained-report.json', page([{ ...legacyRow, status: 'outcome_reported', outcome: 'failed', outcome_for: openOld.id, metadata: { outcome: 'failed', outcome_for: openOld.id, status_class: null } }, ...rows]));
-{
-  // The report on the slow check, written again to speak of the first check too.
-  const metadata = { outcome: 'executed', outcome_for: done.id, status_class: '2xx' };
-  const chain_input = slowReport.chain_input.replace(JSON.stringify(slowReport.metadata), JSON.stringify(metadata));
-  writeJson('summary-audit-export-two-reports.json', page(rows.map((r) => (r === slowReport ? { ...r, metadata, outcome_for: done.id, chain_input, row_hash: sha256hex(chain_input) } : r))));
-}
+// The report on the slow check, written again to speak of another row, its hash made to fit.
+const retold = (name, target, connection_id = CONN) => {
+  const metadata = { outcome: 'executed', outcome_for: target.id, status_class: '2xx' };
+  const chain_input = slowReport.chain_input.replace(JSON.stringify(slowReport.metadata), JSON.stringify(metadata)).replace(`\n${CONN}\n`, `\n${connection_id}\n`);
+  writeJson(name, page(rows.map((r) => (r === slowReport ? { ...r, connection_id, metadata, outcome_for: target.id, chain_input, row_hash: sha256hex(chain_input) } : r))));
+};
+retold('summary-audit-export-two-reports.json', done);
+retold('summary-audit-export-self-report.json', slowReport);
+retold('summary-audit-export-report-elsewhere.json', done, 'conn_fixture0002');
 writeJson('summary-audit-export-newer.json', { ...page(rows), format_version: 3 });
 
 // ---- the consent trail row of the revoke ----
@@ -183,6 +189,13 @@ writeText('revocation-summary-fewer-in-flight.jwt', sign(fewer));
 }
 writeText('revocation-summary-wrong-sum.jwt', sign(edit((c) => { c.allowed.before.unresolved.named_no_scope = 0; })));
 writeText('revocation-summary-outcome-totals.jwt', sign(edit((c) => { c.allowed.outcomes_reported = { executed: 3, failed: 0, unknown: 0 }; })));
+writeText('revocation-summary-older-refusal.jwt', sign(edit((c) => {
+  c.records.held_from = time(11.5);
+  c.records.held_from_is_chain_start = false;
+  c.allowed.outcomes_reported = { executed: 0, failed: 0, unknown: 0 };
+  c.allowed.before = { count: 0, last: null, reported_after_revoke: list([]), reported_order_not_known: 0, unresolved: list([], { named_no_scope: 0, not_listed_because: null }) };
+  c.allowed.at_or_after = list([], { unresolved: 0 });
+})));
 writeText('revocation-summary-crowded-refusals.jwt', sign(edit((c) => { c.refused_after.count = 4; c.refused_after.by_reason[0].count = 4; })));
 // One check at two positions, every count still adding up.
 writeText('revocation-summary-listed-twice.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[1].row_id = flight1.id; })));
