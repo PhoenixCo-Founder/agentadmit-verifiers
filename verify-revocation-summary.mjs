@@ -251,7 +251,10 @@ function checkRows(name, rows, { place, order, extra = () => true }) {
 const NEAREST_FIRST = -1;
 const OLDEST_FIRST = 1;
 checkRows('before.last', before.last ? [before.last] : [], { place: 'before', order: NEAREST_FIRST });
-checkRows('before.reported_after_revoke', before.reported_after_revoke.rows, { place: 'before', order: NEAREST_FIRST, extra: (r) => r.outcome !== null && r.outcome.reported_at >= hi });
+checkRows('before.reported_after_revoke', before.reported_after_revoke.rows, { place: 'before', order: NEAREST_FIRST, extra: (r) => r.outcome !== null });
+for (const r of before.reported_after_revoke.rows) {
+  check(r.outcome === null || r.outcome.reported_at >= hi, `before.reported_after_revoke: row ${r.row_id}: its outcome was reported at ${r.outcome?.reported_at}, the group starts at ${hi}`);
+}
 checkRows('before.unresolved', before.unresolved.rows, { place: 'before', order: NEAREST_FIRST, extra: (r) => r.outcome === null && r.scope !== null });
 checkRows('order_not_known', unknown.rows, { place: 'order_not_known', order: OLDEST_FIRST });
 checkRows('at_or_after', late.rows, { place: 'at_or_after', order: OLDEST_FIRST });
@@ -299,19 +302,24 @@ function compareWithExport() {
     if (!Array.isArray(rows)) unusable(`--audit: ${file} has no rows[]; pass the JSON body of GET /api/v1/audit/export`);
     if (doc.app_id === undefined) named = false;
     for (const r of rows) {
-      if (!r || typeof r !== 'object') unusable(`--audit: ${file} holds an entry that is not a row`);
+      // A row from before the audit chain has chain_seq null, never none.
+      if (!r || !isStr(r.id) || !isStr(r.app_id) || !(r.environment === null || isStr(r.environment)) || !(r.chain_seq === null || isCount(r.chain_seq))) {
+        unusable(`--audit: ${file} holds an entry that is not a row of the export (id, app_id, environment and chain_seq are needed)`);
+      }
       if (!check(r.app_id === claims.app_id, `audit: ${file} holds a row of app ${r.app_id}, the summary names app ${claims.app_id}`)) return null;
     }
     for (const r of rows) {
-      if (r.chain_seq == null || (r.environment ?? 'unknown') !== claims.environment) continue;
+      if (r.chain_seq === null || (r.environment ?? 'unknown') !== claims.environment) continue;
       if (all.has(r.id) && !isDeepStrictEqual(all.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
       all.set(r.id, r);
     }
   }
   const chain = [...all.values()].filter((r) => Number(r.chain_seq) <= headSeq).sort((a, b) => a.chain_seq - b.chain_seq);
   if (chain.length === 0 && records.held_from === null) {
-    // Rows stored after the file was made are fine, but nothing was compared.
-    const none = `no row was compared: the file says none was held for this app and environment, and the audit export given holds ${all.size ? `only ${all.size} from after it` : 'none'}${named ? '' : ' (it does not name its app)'}`;
+    // Later rows are fine, but nothing was compared; when they were stored is
+    // not known here, only where they stand in the chain.
+    const found = !all.size ? 'holds none' : headSeq < 0 ? `holds ${all.size}, with no chain head in the file to place them by` : `holds ${all.size}, all past the file's chain head (${headSeq})`;
+    const none = `no row was compared: the file says none was held for this app and environment, and the audit export given ${found}${named ? '' : ' (it does not name its app)'}`;
     if (headSeq < 0) return none;
     // Retention deleted every row; the head is kept apart and outlives them.
     notes.push('audit: the file says no row was held any more, so its chain head cannot be checked against a row');
