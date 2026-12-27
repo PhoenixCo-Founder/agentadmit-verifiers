@@ -152,7 +152,12 @@ def check_outcome_binding(row):
             raise ValueError("unexpected outcome fields on non-outcome row")
         return
     for field in ("outcome", "outcome_for", "status_class"):
-        if row.get(field) != protected.get(field):
+        exported, hashed = row.get(field), protected.get(field)
+        if field == "outcome_for" and isinstance(exported, str) and isinstance(hashed, str):
+            # The column is a UUID (lower case); the hashed text keeps the
+            # spelling the app sent.
+            exported, hashed = exported.lower(), hashed.lower()
+        if exported != hashed:
             raise ValueError(f"{field} differs from hash-covered metadata")
     if protected.get("outcome") not in ("executed", "failed", "unknown"):
         raise ValueError("invalid reported outcome")
@@ -160,7 +165,7 @@ def check_outcome_binding(row):
     if not isinstance(target, str):
         raise ValueError("outcome_for must be a UUID")
     uuid.UUID(target)
-    if target == row_id:
+    if target.lower() == row_id.lower():
         raise ValueError("outcome row cannot refer to itself")
     if protected.get("status_class") not in (None, "1xx", "2xx", "3xx", "4xx", "5xx"):
         raise ValueError("invalid status_class")

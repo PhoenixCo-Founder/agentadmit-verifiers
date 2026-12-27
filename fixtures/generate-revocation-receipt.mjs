@@ -49,15 +49,15 @@ function sign(payload, header = { alg: 'RS256', kid: KID, typ: 'agentadmit-revoc
 // ---- a consent trail with two connection_revoked rows ----
 const events = [];
 let prev = null;
-function revokeRow(id, connectionId, requestId, createdAt) {
+function revokeRow(id, connectionId, requestId, createdAt, user = 'user_fixture') {
   const metadata = {
     connection_id: connectionId, scopes: ['read:profile', 'read:workouts'], agent_label: 'Coach',
     designated_agent: { v: 1, agent_id: null, name: 'Coach Assistant', source: 'user_declared' },
     purpose: 'Weekly training summary', user_intent: 'Summarize my workouts every Sunday', reason: null,
     bulk: false, revoked_by: 'app_api_key', receipt_request_id: requestId,
   };
-  const chain_input = ['v1', id, APP, 'user_fixture', 'external_agent', '', 'connection_revoked', 'revoke_api', 'live', 'v1', JSON.stringify(metadata), createdAt, prev ?? ''].join('\n');
-  const row = { id, app_id: APP, app_user_id: 'user_fixture', caller_class: 'external_agent', scope_group: null, event: 'connection_revoked', actor: 'revoke_api', environment: 'live', terms_version: 'v1', metadata, created_at: createdAt, prev_hash: prev, row_hash: sha256hex(chain_input), chain_input };
+  const chain_input = ['v1', id, APP, user, 'external_agent', '', 'connection_revoked', 'revoke_api', 'live', 'v1', JSON.stringify(metadata), createdAt, prev ?? ''].join('\n');
+  const row = { id, app_id: APP, app_user_id: user, caller_class: 'external_agent', scope_group: null, event: 'connection_revoked', actor: 'revoke_api', environment: 'live', terms_version: 'v1', metadata, created_at: createdAt, prev_hash: prev, row_hash: sha256hex(chain_input), chain_input };
   prev = row.row_hash;
   events.push(row);
   return row;
@@ -65,7 +65,7 @@ function revokeRow(id, connectionId, requestId, createdAt) {
 const reqA = 'rrq_FixtureRequestA000000001';
 const reqB = 'rrq_FixtureRequestB000000002';
 const rowA = revokeRow('20000000-0000-4000-8000-000000000001', 'conn_fixture0001', reqA, '2026-12-15T21:00:00.000000Z');
-const rowB = revokeRow('20000000-0000-4000-8000-000000000002', 'conn_fixture0002', reqB, '2026-12-15T21:00:00.000000Z');
+const rowB = revokeRow('20000000-0000-4000-8000-000000000002', 'conn_fixture0002', reqB, '2026-12-15T21:00:00.000000Z', 'user_fixture\nsecond line');
 const ledgerDoc = { format_version: 1, app_id: APP, events, count: events.length, next_cursor: null, verifier: 'https://github.com/PhoenixCo-Founder/agentadmit-verifiers' };
 
 const claimsFor = (row, connectionId, requestId) => ({

@@ -10,7 +10,7 @@ They exist so that an auditor, a customer's security team, or anyone holding an 
 | `verify_audit_chain.py` | `GET /api/v1/audit/export` | Every verified call in the per-call audit trail is intact, ordered, and continuous; a first row that points into pruned history is reported as an anchor, not a failure. |
 | `verify-consent-evidence.mjs` | `GET /api/v1/connections/{id}/evidence?include_raw=true`, a consent export, or a bare evidence object | A user-verified WebAuthn ceremony (Face ID, Touch ID, Windows Hello, a security key) signed a commitment to the exact recorded parameters: a grant, a confirm-each-time action, a consent-switch change, or a protective-boundary change. |
 | `verify-revocation-receipt.mjs` | A revoke answer (`POST /api/v1/revoke`, single or bulk), the `.jwt` file the hosted review step saves, plus the app's public keys from `GET /api/v1/apps/{app_id}/signing-keys` and optionally a consent export | The app's signing key signed this record of when the app revoked the agent's access, and (with `--ledger`) the record points at that `connection_revoked` row of the consent trail, whose hash is recomputed. |
-| `verify-revocation-summary.mjs` | `GET /api/v1/connections/{id}/revocation-summary` or the `.jwt` file the dashboard saves, plus the app's public keys, and optionally an audit export and a consent export | The app's signing key signed this summary of the app's check records around a revoke, and (with `--audit`) every count and listed row in it equals what the export holds. |
+| `verify-revocation-summary.mjs` | `GET /api/v1/connections/{id}/revocation-summary` or the `.jwt` file the dashboard saves, plus the app's public keys, and optionally an audit export and a consent export | The app's signing key signed this summary of the app's check records around a revoke, and (with `--audit`) every count and listed row of the audit chain in it equals what the export holds. |
 
 ## Run
 
@@ -88,7 +88,7 @@ The relying party (rpId and origin) can also be supplied independently via `--rp
 
 ## Formats and versioning
 
-Export bodies carry `format_version`. Additive fields never bump it; a renamed, removed, or re-defined field does. Each verifier prints the version it saw and warns when an export is newer than it understands. Field tables and the exact commitment layouts are in [FORMATS.md](FORMATS.md).
+Export bodies carry `format_version`. Additive fields never bump it; a renamed, removed, or re-defined field does. The two chain verifiers and `verify-revocation-summary.mjs` print the version of an export they were given and warn when it is newer than they understand. Field tables and the exact commitment layouts are in [FORMATS.md](FORMATS.md).
 
 ## Keeping these in sync with the service
 

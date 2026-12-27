@@ -26,7 +26,9 @@
  * file's groups again, from the hashed chain_input of each row, and compares
  * every count and every listed row. A file that claims fewer checks than the
  * export holds fails, and so does one that claims more. Rows stored after the
- * chain head the file names are left out: the file could not know them.
+ * chain head the file names are left out: the file could not know them. Rows
+ * from before the audit chain carry no hash, so their count is shown, never
+ * called matched.
  *
  * --ledger takes the body of GET /api/v1/consent/export and compares the
  * revoke's own row (time, who revoked, connection) with the file.
@@ -49,6 +51,9 @@ const TYPE = 'agentadmit.revocation_summary.v1';
 const REVOKED_BY = ['app_api_key', 'owner_dashboard', 'user_at_consent_page', 'kill_switch', 'not_recorded'];
 const OUTCOMES = ['executed', 'failed', 'unknown'];
 const ALLOWED = ['success', 'test'];
+/** The export versions this script understands (FORMATS.md). */
+const AUDIT_FORMAT = 2;
+const CONSENT_FORMAT = 1;
 /** The statuses that are refusals in v1 (FORMATS.md section 8). Held here, not
  * taken from the file: a file that files a refusal under "other" must fail. */
 const REFUSED = ['token_expired', 'token_revoked', 'connection_revoked', 'connection_expired', 'environment_mismatch',
@@ -80,6 +85,11 @@ const notes = [];
 let since = 'the revoke';
 let until = 'the revoke';
 const check = (ok, message) => { if (!ok) fails.push(message); return !!ok; };
+function noteVersion(what, doc, supported) {
+  const v = doc?.format_version;
+  if (v === undefined) return;
+  notes.push(`${what}: export format_version ${v}${v > supported ? ` is newer than this verifier supports (${supported}); update the verifier` : ''}`);
+}
 const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
 function finish(claims, checked) {
@@ -261,11 +271,35 @@ checkRows('at_or_after', late.rows, { place: 'at_or_after', order: OLDEST_FIRST 
 for (const r of [...before.reported_after_revoke.rows, ...before.unresolved.rows]) {
   check(r.chain_seq <= before.last?.chain_seq, `before.last is not the last: row ${r.row_id} comes after it`);
 }
+// One row stands for one thing at one position, wherever the file names it.
+const byRow = new Map();
+const bySeq = new Map();
+function claimRow(r, role) {
+  const mine = { role, row_id: r.row_id, chain_seq: r.chain_seq, row_hash: r.row_hash };
+  for (const other of [byRow.get(r.row_id), bySeq.get(r.chain_seq)]) {
+    if (other && !isDeepStrictEqual(other, mine)) check(false, `row ${r.row_id} at position ${r.chain_seq} is named as ${role}, and row ${other.row_id} at position ${other.chain_seq} as ${other.role}: one of them is wrong`);
+  }
+  byRow.set(r.row_id, mine);
+  bySeq.set(r.chain_seq, mine);
+}
+const listedChecks = [before.reported_after_revoke, before.unresolved, unknown, late].flatMap((g) => g.rows);
+check(new Set(listedChecks.map((r) => r.row_id)).size === listedChecks.length, 'a check is listed twice');
+for (const r of before.last ? [before.last, ...listedChecks] : listedChecks) {
+  claimRow(r, 'an allowed check');
+  if (r.outcome) claimRow(r.outcome, `the outcome of ${r.row_id}`);
+  if (r.row_id === before.last?.row_id) check(isDeepStrictEqual(r, before.last), `before.last and the list entry of row ${r.row_id} differ`);
+}
 for (const [name, group, place] of [['refused_after', refused, 'at_or_after'], ['refused_order_not_known', refusedUnknown, 'order_not_known']]) {
   for (const g of group.by_reason) {
+    for (const r of [g.first, g.last]) claimRow(r, `a ${g.reason} refusal in ${name}`);
     check(placeOf(g.first.at) === place && placeOf(g.last.at) === place, `${name} ${g.reason}: a row is dated outside its group (before is earlier than ${lo}, after is from ${hi})`);
     check(g.last.chain_seq <= headSeq && (g.count === 1 ? isDeepStrictEqual(g.first, g.last) : g.first.chain_seq < g.last.chain_seq), `${name} ${g.reason}: first and last do not fit the count`);
   }
+}
+if (records.chain_head) {
+  const { row_id, chain_seq, row_hash } = records.chain_head;
+  const role = (byRow.get(row_id) ?? bySeq.get(chain_seq))?.role;
+  if (role) claimRow({ row_id, chain_seq, row_hash }, role);
 }
 for (const [name, g] of [['before.reported_after_revoke', before.reported_after_revoke], ['before.unresolved', before.unresolved], ['order_not_known', unknown], ['at_or_after', late]]) {
   if (g.listed < g.count && g !== before.unresolved) notes.push(`${name} lists ${g.listed} of ${g.count} rows; the audit export holds the rest`);
@@ -273,6 +307,24 @@ for (const [name, g] of [['before.reported_after_revoke', before.reported_after_
 }
 
 // ---- the export agrees with the file ----
+
+/** The exported column that contradicts the hashed text it is a copy of, or
+ * null. The hashed text decides every count; a copy that says something else
+ * makes the export contradict itself. A column the export lacks is no copy. */
+function wrongCopy(row, metadata, at) {
+  if (row.timestamp !== undefined && micros(String(row.timestamp).replace(/\+00(:?00)?$/, 'Z').replace(' ', 'T')) !== at) return 'timestamp';
+  if (row.metadata !== undefined && !isDeepStrictEqual(row.metadata, metadata)) return 'metadata';
+  const report = row.status === 'outcome_reported';
+  const text = (v) => (v === null || v === undefined ? null : String(v));
+  // The service stores the reported row id as a UUID, the hashed text as the app spelled it.
+  const hashed = { outcome: text(metadata?.outcome), outcome_for: text(metadata?.outcome_for)?.toLowerCase() ?? null, status_class: text(metadata?.status_class) };
+  for (const name of ['outcome', 'outcome_for', 'status_class']) {
+    if (row[name] === undefined) continue;
+    const shown = name === 'outcome_for' ? text(row[name])?.toLowerCase() ?? null : text(row[name]);
+    if (report ? shown !== hashed[name] : shown !== null && !(name === 'outcome' && shown === 'unreported')) return name;
+  }
+  return null;
+}
 
 /** What the row hash covers, or a reason (string) why the row cannot be used.
  * Free text (user id, label, purpose, intent) may hold a newline, so the
@@ -289,16 +341,20 @@ function hashedRow(row) {
   if (rest.length !== 3 || !isMicros(rest[1]) || rest[2] !== (row.prev_hash ?? '')) return 'the hashed text does not end in metadata, time and previous hash';
   let metadata;
   try { metadata = rest[0] === '' ? null : JSON.parse(rest[0]); } catch { return 'the hashed metadata is not JSON'; }
+  const copy = wrongCopy(row, metadata, rest[1]);
+  if (copy) return `the exported ${copy} differs from the hashed text`;
   return { ref: { row_id: row.id, chain_seq: Number(row.chain_seq), row_hash: row.row_hash, at: rest[1] }, status: row.status, scope: row.scope_used || null, metadata };
 }
 
 function compareWithExport() {
   const all = new Map();
+  const legacy = new Set();
   let named = true;
   for (const file of opts['--audit']) {
     const doc = readJson(file, '--audit');
     const rows = Array.isArray(doc) ? doc : doc?.rows;
     if (doc?.app_id !== undefined && !check(doc.app_id === claims.app_id, `audit: ${file} is an export of app ${doc.app_id}, the summary names app ${claims.app_id}`)) return null;
+    noteVersion(`audit: ${file}`, doc, AUDIT_FORMAT);
     if (!Array.isArray(rows)) unusable(`--audit: ${file} has no rows[]; pass the JSON body of GET /api/v1/audit/export`);
     if (doc.app_id === undefined) named = false;
     for (const r of rows) {
@@ -309,12 +365,25 @@ function compareWithExport() {
       if (!check(r.app_id === claims.app_id, `audit: ${file} holds a row of app ${r.app_id}, the summary names app ${claims.app_id}`)) return null;
     }
     for (const r of rows) {
+      if (r.chain_seq === null && r.connection_id === claims.connection_id) legacy.add(r.id);
       if (r.chain_seq === null || (r.environment ?? 'unknown') !== claims.environment) continue;
       if (all.has(r.id) && !isDeepStrictEqual(all.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
       all.set(r.id, r);
     }
   }
-  const chain = [...all.values()].filter((r) => Number(r.chain_seq) <= headSeq).sort((a, b) => a.chain_seq - b.chain_seq);
+  if (records.unchained_rows || legacy.size) {
+    notes.push(`audit: rows of this connection from before the audit chain: the file counts ${records.unchained_rows}, the export given holds ${legacy.size}. They carry no hash and are in none of the counts; this number is not checked`);
+  }
+  const chained = [...all.values()].sort((a, b) => a.chain_seq - b.chain_seq);
+  chained.forEach((r, i) => {
+    if (i > 0) check(r.chain_seq !== chained[i - 1].chain_seq, `audit: rows ${chained[i - 1].id} and ${r.id} stand at the same position ${r.chain_seq}`);
+  });
+  // The head is looked up by its id and by its position: another row there contradicts the file.
+  const head = all.get(records.chain_head?.row_id);
+  for (const r of [head, chained.find((x) => x.chain_seq === headSeq)]) {
+    if (r) check(r.id === records.chain_head.row_id && r.row_hash === records.chain_head.row_hash && r.chain_seq === headSeq, `audit: the file's chain head is row ${records.chain_head.row_id} at position ${headSeq}; the export has row ${r.id} at position ${r.chain_seq}${r.id === records.chain_head.row_id && r.chain_seq === headSeq ? ' with another hash' : ''}`);
+  }
+  const chain = chained.filter((r) => r.chain_seq <= headSeq);
   if (chain.length === 0 && records.held_from === null) {
     // Later rows are fine, but nothing was compared; when they were stored is
     // not known here, only where they stand in the chain.
@@ -329,10 +398,11 @@ function compareWithExport() {
 
   const held = [];
   let older = 0;
-  for (const r of chain) {
+  const hashed = chain.map(hashedRow);
+  for (const [i, r] of chain.entries()) {
     // Every row counts here, not only this connection's: a row moved to
     // another connection in the export would otherwise go missing unseen.
-    const h = hashedRow(r);
+    const h = hashed[i];
     if (typeof h === 'string') fails.push(`audit: row ${r.id}: ${h}`);
     else if (r.connection_id !== claims.connection_id) continue;
     // Deleted by retention before the file was made, or so the file says.
@@ -340,16 +410,14 @@ function compareWithExport() {
     else held.push(h);
   }
   if (older) notes.push(`audit: the export holds ${older} rows of this connection from before ${records.held_from ?? 'the file was made'}; the file says they were no longer held, and they are not counted here`);
-  const head = all.get(records.chain_head?.row_id);
-  if (head) check(head.row_hash === records.chain_head.row_hash && Number(head.chain_seq) === headSeq, 'audit: the file\'s chain head has another hash or position in the export');
 
   // Is a row that is missing from BOTH the export and the file visible? Only
   // when the export runs unbroken from the oldest row held to the head.
   const unbroken = chain.every((r, i) => i === 0 || r.prev_hash === chain[i - 1].row_hash);
-  const firstHash = chain.length ? hashedRow(chain[0]) : null;
+  const firstHash = hashed[0];
   const reachesBack = !!firstHash && typeof firstHash !== 'string' && (records.held_from === null || firstHash.ref.at <= records.held_from);
   if (reachesBack && unbroken && records.held_from !== null) {
-    const oldest = chain.find((r) => r.chain_input.split('\n').at(-2) === records.held_from);
+    const oldest = chain[hashed.findIndex((h) => h.ref?.at === records.held_from)];
     check(oldest && (oldest.prev_hash === null) === records.held_from_is_chain_start, 'audit: the oldest row the file says is held is not in the export as described');
   }
   const whole = headSeq < 0 || (unbroken && reachesBack && !!head);
@@ -413,14 +481,14 @@ function compareWithExport() {
     same(`other rows ${name}`, others, unclassified.length);
     if (unclassified.length) notes.push(`audit: statuses counted as other rows ${name}: ${[...new Set(unclassified.map((h) => h.status))].join(', ')}`);
   }
-  if (records.unchained_rows) notes.push(`${records.unchained_rows} rows from before the audit chain are counted in the file; they carry no hash and are not checked`);
-  return whole ? 'every count and listed row matched in the audit export' : 'counts and listed rows matched in the audit export given, which is not the whole stretch';
+  return whole ? 'every count and listed row of the audit chain matched in the audit export' : 'counts and listed rows of the audit chain matched in the audit export given, which is not the whole stretch';
 }
 
 function compareWithTrail() {
   const doc = readJson(opts['--ledger'], '--ledger');
   const events = Array.isArray(doc) ? doc : doc?.events;
   if (!Array.isArray(events)) unusable('--ledger has no events[]; pass the body of GET /api/v1/consent/export');
+  noteVersion('ledger', doc, CONSENT_FORMAT);
   const trail = revoke.trail_row;
   if (!trail) { fails.push('ledger: the file names no trail row for this revoke, so there is nothing to compare'); return; }
   const row = events.find((e) => e?.id === trail.row_id);

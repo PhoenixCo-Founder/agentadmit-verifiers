@@ -19,6 +19,11 @@
  *   revocation-summary-all-pruned.jwt + summary-audit-export-empty.json  no row held any more  PASS, head not checked
  *   summary-audit-export-other-app.json  an empty export of another app           FAIL (names the app)
  *   summary-audit-export-altered.json  a row given to another connection           FAIL (row)
+ *   summary-audit-export-outcome-copy.json  a report's outcome column contradicts its hashed text  FAIL (row)
+ *   summary-audit-export-other-head.json  another row at the file's chain head      FAIL (names both)
+ *   summary-audit-export-legacy.json   one row from before the audit chain         PASS, its number shown as not checked
+ *   summary-audit-export-newer.json    an export of a later format_version         PASS, with a warning
+ *   revocation-summary-listed-twice.jwt  signed, one check listed at two positions FAIL without --audit
  *   summary-audit-export-filtered.json this connection's rows only                 PASS, with a note
  *   summary-audit-export-late-start.json  the oldest rows are gone                 FAIL (counts), says why
  */
@@ -51,10 +56,10 @@ function sign(payload) {
 // ---- the audit chain: two connections, one revoked at 12:00:10.000 ----
 const rows = [];
 const time = (sec) => `2026-12-27T12:00:${sec.toFixed(6).padStart(9, '0')}Z`;
-function row(sec, status, scope, { conn = CONN, reports = null, outcome = null } = {}) {
+function row(sec, status, scope, { conn = CONN, reports = null, outcome = null, upper = false } = {}) {
   const n = rows.length + 1;
   const id = `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-  const metadata = reports ? { outcome, outcome_for: reports.id, status_class: outcome === 'executed' ? '2xx' : outcome === 'failed' ? '5xx' : null } : null;
+  const metadata = reports ? { outcome, outcome_for: upper ? reports.id.toUpperCase() : reports.id, status_class: outcome === 'executed' ? '2xx' : outcome === 'failed' ? '5xx' : null } : null;
   const columns = {
     id, chain_seq: 100 + n, app_id: APP, app_user_id: 'user_fixture', connection_id: conn, scope_used: scope,
     endpoint: '/api/notes', method: 'POST', agent_label: 'Coach', purpose: 'Weekly notes',
@@ -80,7 +85,7 @@ const openLast = row(9.9, 'success', 'notes:write');
 const refusedNear = row(9.95, 'scope_denied', 'notes:admin'); // before the revoke; of unknown order with two clocks
 const flight1 = row(10.000004, 'success', 'notes:write');
 const flight2 = row(10.02, 'success', 'notes:write');
-const slowReport = row(10.4, 'outcome_reported', 'notes:write', { reports: slow, outcome: 'executed' });
+const slowReport = row(10.4, 'outcome_reported', 'notes:write', { reports: slow, outcome: 'executed', upper: true });
 const flightReport = row(10.5, 'outcome_reported', 'notes:write', { reports: flight1, outcome: 'failed' });
 const refused1 = row(11, 'token_revoked', 'notes:write');
 row(12, 'token_revoked', 'notes:write');
@@ -93,6 +98,17 @@ writeJson('summary-audit-export.json', page(rows));
 writeJson('summary-audit-export-filtered.json', page(rows.filter((r) => r.connection_id === CONN)));
 writeJson('summary-audit-export-late-start.json', page(rows.slice(4)));
 writeJson('summary-audit-export-altered.json', page(rows.map((r) => (r === flight2 ? { ...r, connection_id: 'conn_fixture0002' } : r))));
+
+writeJson('summary-audit-export-outcome-copy.json', page(rows.map((r) => (r === doneReport ? { ...r, outcome: 'failed' } : r))));
+{
+  // Another row at the head's position, whole in itself; it is the other connection's, so no count moves.
+  const id = '30000000-0000-4000-8000-000000000999';
+  const chain_input = head.chain_input.replace(head.id, id);
+  writeJson('summary-audit-export-other-head.json', page(rows.slice(0, -1).map((r) => (r === head ? { ...r, id, chain_input, row_hash: sha256hex(chain_input) } : r))));
+}
+const legacyRow = { ...openOld, id: '30000000-0000-4000-8000-000000000000', timestamp: '2026-07-01T12:00:00+00:00', chain_seq: null, environment: null, outcome: null, prev_hash: null, row_hash: null, chain_input: null };
+writeJson('summary-audit-export-legacy.json', page([legacyRow, ...rows]));
+writeJson('summary-audit-export-newer.json', { ...page(rows), format_version: 3 });
 
 // ---- the consent trail row of the revoke ----
 const trail = (() => {
@@ -150,6 +166,8 @@ writeText('revocation-summary-fewer-in-flight.jwt', sign(fewer));
   writeText('revocation-summary-tampered.jwt', `${h}.${b64u(JSON.stringify(fewer))}.${s}`);
 }
 writeText('revocation-summary-wrong-sum.jwt', sign(edit((c) => { c.allowed.before.unresolved.named_no_scope = 0; })));
+// One check at two positions, every count still adding up.
+writeText('revocation-summary-listed-twice.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[1].row_id = flight1.id; })));
 // The same revoke, its time from an application clock running behind: rows
 // between that time and the trail row's have no known order.
 writeText('revocation-summary-two-clocks.jwt', sign(edit((c) => {
