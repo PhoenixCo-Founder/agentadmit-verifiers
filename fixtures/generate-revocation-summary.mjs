@@ -15,6 +15,8 @@
  *   summary-signing-keys-wrong-key.json another key under the same kid             FAIL (signature)
  *   revocation-summary-fewer-in-flight.jwt  signed, consistent, but one in-flight check short   FAIL with --audit only
  *   revocation-summary-wrong-sum.jwt   signed, its counts do not add up            FAIL without --audit
+ *   revocation-summary-misfiled-refusal.jwt  signed, refusals filed as other rows  FAIL with --audit
+ *   revocation-summary-all-pruned.jwt + summary-audit-export-empty.json  no row held any more  PASS, head not checked
  *   summary-audit-export-altered.json  a row given to another connection           FAIL (row)
  *   summary-audit-export-filtered.json this connection's rows only                 PASS, with a note
  *   summary-audit-export-late-start.json  the oldest rows are gone                 FAIL (counts), says why
@@ -74,6 +76,7 @@ const openOld = row(4, 'success', 'notes:write');
 row(5, 'success', 'notes:write', { conn: 'conn_fixture0002' });
 const slow = row(8, 'success', 'notes:write');
 const openLast = row(9.9, 'success', 'notes:write');
+const refusedNear = row(9.95, 'scope_denied', 'notes:admin'); // before the revoke; of unknown order with two clocks
 const flight1 = row(10.000004, 'success', 'notes:write');
 const flight2 = row(10.02, 'success', 'notes:write');
 const slowReport = row(10.4, 'outcome_reported', 'notes:write', { reports: slow, outcome: 'executed' });
@@ -94,8 +97,8 @@ writeJson('summary-audit-export-altered.json', page(rows.map((r) => (r === fligh
 const trail = (() => {
   const metadata = { bulk: false, reason: null, scopes: ['notes:write'], revoked_by: 'app_api_key', connection_id: CONN, receipt_request_id: 'rrq_FixtureRequestC000000003' };
   const id = '20000000-0000-4000-8000-000000000003';
-  const chain_input = ['v1', id, APP, 'user_fixture', 'external_agent', '', 'connection_revoked', 'app', 'live', 'v1', JSON.stringify(metadata), time(10.017), ''].join('\n');
-  return { id, app_id: APP, app_user_id: 'user_fixture', caller_class: 'external_agent', scope_group: null, event: 'connection_revoked', actor: 'app', environment: 'live', terms_version: 'v1', metadata, created_at: time(10.017), prev_hash: null, row_hash: sha256hex(chain_input), chain_input };
+  const chain_input = ['v1', id, APP, 'user_fixture\nsecond line', 'external_agent', '', 'connection_revoked', 'app', 'live', 'v1', JSON.stringify(metadata), time(10.017), ''].join('\n');
+  return { id, app_id: APP, app_user_id: 'user_fixture\nsecond line', caller_class: 'external_agent', scope_group: null, event: 'connection_revoked', actor: 'app', environment: 'live', terms_version: 'v1', metadata, created_at: time(10.017), prev_hash: null, row_hash: sha256hex(chain_input), chain_input };
 })();
 writeJson('summary-ledger.json', { format_version: 1, app_id: APP, events: [trail], count: 1, next_cursor: null, verifier: VERIFIER });
 
@@ -117,13 +120,16 @@ const claims = {
     before: {
       count: 5, last: entry(openLast),
       reported_after_revoke: list([entry(slow, slowReport)]),
+      reported_order_not_known: 0,
       unresolved: list([entry(openLast), entry(openOld)], { named_no_scope: 1, not_listed_because: null }),
     },
     order_not_known: list([], { unresolved: 0 }),
     at_or_after: list([entry(flight1, flightReport), entry(flight2)], { unresolved: 1 }),
   },
   refused_after: { count: 3, by_reason: [{ reason: 'token_revoked', count: 3, first: ref(refused1), last: ref(refused3) }] },
+  refused_order_not_known: { count: 0, by_reason: [] },
   other_rows_after: 0,
+  other_rows_order_not_known: 0,
   limits: ['This file shows checks made at this one app. It is not proof that the agent stopped, and it says nothing about other apps.', 'Fixture: the service prints more limits than these two.'],
   iat: 1798372815,
 };
@@ -149,12 +155,31 @@ writeText('revocation-summary-two-clocks.jwt', sign(edit((c) => {
   c.revoke.clock = 'application';
   c.revoke.revoked_at = time(9.5);
   c.allowed.before = {
-    count: 4, last: entry(slow, slowReport), reported_after_revoke: list([entry(slow, slowReport)]),
+    count: 4, last: entry(slow, slowReport), reported_after_revoke: list([entry(slow, slowReport)]), reported_order_not_known: 0,
     unresolved: list([entry(openOld)], { named_no_scope: 1, not_listed_because: null }),
   };
   c.allowed.order_not_known = list([entry(openLast), entry(flight1, flightReport)], { unresolved: 1 });
   c.allowed.at_or_after = list([entry(flight2)], { unresolved: 1 });
+  c.refused_order_not_known = { count: 1, by_reason: [{ reason: 'scope_denied', count: 1, first: ref(refusedNear), last: ref(refusedNear) }] };
 })));
+// Refused checks filed as rows of an unclassified status.
+writeText('revocation-summary-misfiled-refusal.jwt', sign(edit((c) => {
+  c.refused_after = { count: 0, by_reason: [] };
+  c.other_rows_after = 3;
+})));
+// Retention deleted every row; the chain's head is kept apart and stays.
+writeText('revocation-summary-all-pruned.jwt', sign(edit((c) => {
+  c.records.held_from = null;
+  c.records.held_from_is_chain_start = null;
+  c.allowed = {
+    outcomes_reported: { executed: 0, failed: 0, unknown: 0 },
+    before: { count: 0, last: null, reported_after_revoke: list([]), reported_order_not_known: 0, unresolved: list([], { named_no_scope: 0, not_listed_because: null }) },
+    order_not_known: list([], { unresolved: 0 }),
+    at_or_after: list([], { unresolved: 0 }),
+  };
+  c.refused_after = { count: 0, by_reason: [] };
+})));
+writeJson('summary-audit-export-empty.json', page([]));
 
 if (doneReport.chain_seq !== 102) throw new Error('row order changed: update the claims');
 console.log('revocation-summary fixtures written');

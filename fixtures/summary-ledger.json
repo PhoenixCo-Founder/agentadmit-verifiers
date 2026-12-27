@@ -5,7 +5,7 @@
     {
       "id": "20000000-0000-4000-8000-000000000003",
       "app_id": "app_fixture",
-      "app_user_id": "user_fixture",
+      "app_user_id": "user_fixture\nsecond line",
       "caller_class": "external_agent",
       "scope_group": null,
       "event": "connection_revoked",
@@ -24,8 +24,8 @@
       },
       "created_at": "2026-12-27T12:00:10.017000Z",
       "prev_hash": null,
-      "row_hash": "310a82c3adfa7d4c9037789ba1e381d0f57169e48aa0b9936ae0a96cbddb50ae",
-      "chain_input": "v1\n20000000-0000-4000-8000-000000000003\napp_fixture\nuser_fixture\nexternal_agent\n\nconnection_revoked\napp\nlive\nv1\n{\"bulk\":false,\"reason\":null,\"scopes\":[\"notes:write\"],\"revoked_by\":\"app_api_key\",\"connection_id\":\"conn_fixture0001\",\"receipt_request_id\":\"rrq_FixtureRequestC000000003\"}\n2026-12-27T12:00:10.017000Z\n"
+      "row_hash": "01368739154e352a17f84d0abb8d586bd3b32d1b0235e8d3a7fd9083593d55f3",
+      "chain_input": "v1\n20000000-0000-4000-8000-000000000003\napp_fixture\nuser_fixture\nsecond line\nexternal_agent\n\nconnection_revoked\napp\nlive\nv1\n{\"bulk\":false,\"reason\":null,\"scopes\":[\"notes:write\"],\"revoked_by\":\"app_api_key\",\"connection_id\":\"conn_fixture0001\",\"receipt_request_id\":\"rrq_FixtureRequestC000000003\"}\n2026-12-27T12:00:10.017000Z\n"
     }
   ],
   "count": 1,

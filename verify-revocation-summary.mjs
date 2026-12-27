@@ -36,8 +36,9 @@
  *
  * Ceiling, stated plainly: a pass proves the app's signing key signed this
  * account of the records, and (with --audit) that the export agrees with it.
- * It does not prove the agent stopped. A row is a check at this one app; an
- * outcome is what the app reported.
+ * It does not prove the agent stopped. A row records one decision at this one
+ * app, not that its answer reached the app, and a check made again after a
+ * lost answer can leave more than one row; an outcome is what the app reported.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -48,6 +49,11 @@ const TYPE = 'agentadmit.revocation_summary.v1';
 const REVOKED_BY = ['app_api_key', 'owner_dashboard', 'user_at_consent_page', 'kill_switch', 'not_recorded'];
 const OUTCOMES = ['executed', 'failed', 'unknown'];
 const ALLOWED = ['success', 'test'];
+/** The statuses that are refusals in v1 (FORMATS.md section 8). Held here, not
+ * taken from the file: a file that files a refusal under "other" must fail. */
+const REFUSED = ['token_expired', 'token_revoked', 'connection_revoked', 'connection_expired', 'environment_mismatch',
+  'confirmation_replayed', 'consent_unavailable', 'consent_denied', 'scope_denied',
+  'confirmation_policy_unavailable', 'confirmation_required', 'confirmation_declined', 'bound_exceeded'];
 
 // ---- arguments ----
 const usage = 'usage: node verify-revocation-summary.mjs <summary|-> (--public-key key.pem | --keys signing-keys.json) [--audit audit-export.json ...] [--ledger consent-export.json] [--expect json] [--issuer url]';
@@ -84,16 +90,18 @@ function finish(claims, checked) {
     console.log(`PASS: ${label}: signed summary for app ${claims.app_id} (${claims.environment}), made ${claims.made_at}; ${checked}`);
     console.log(`  revoked at ${claims.revoke.revoked_at}, by ${claims.revoke.revoked_by}${claims.revoke.pending_exchange ? ', before the agent exchanged its one-time token' : ''}`);
     console.log(`  allowed checks before the revoke: ${before.count}${before.last ? `, the last at ${before.last.at}` : ''}`);
-    console.log(`    outcome reported by the app after the revoke: ${before.reported_after_revoke.count}`);
+    console.log(`    outcome reported by the app after the revoke: ${before.reported_after_revoke.count}${before.reported_order_not_known ? `, and ${before.reported_order_not_known} whose report has no known order to it` : ''}`);
     console.log(`    unresolved (no outcome reported): ${before.unresolved.count}, and ${before.unresolved.named_no_scope} more that named no scope`);
     if (unknown.count) console.log(`  allowed checks whose order to the revoke is not known: ${unknown.count}, unresolved ${unknown.unresolved}`);
     console.log(`  allowed checks dated at or after the revoke: ${late.count}, unresolved ${late.unresolved}`);
     console.log(`  refused checks after the revoke: ${claims.refused_after.count}${claims.refused_after.by_reason.map((g) => `; ${g.reason} ${g.count}, last at ${g.last.at}`).join('')}`);
+    if (claims.refused_order_not_known.count) console.log(`  refused checks whose order to the revoke is not known: ${claims.refused_order_not_known.count}`);
     if (claims.other_rows_after) console.log(`  other rows after the revoke, not classified by the file: ${claims.other_rows_after}`);
+    if (claims.other_rows_order_not_known) console.log(`  other rows whose order to the revoke is not known: ${claims.other_rows_order_not_known}`);
     console.log('  limits the file states about itself:');
     for (const l of claims.limits) console.log(`    - ${l}`);
   }
-  console.log('Ceiling: this is a signed account of one app\'s check records around a revoke, not proof the agent stopped; outcomes are reported by the app.');
+  console.log('Ceiling: this is a signed account of one app\'s check records around a revoke, not proof the agent stopped. It counts stored rows, one per recorded decision: not calls, and not answers that reached the app. Outcomes are reported by the app.');
   process.exit(fails.length ? 1 : 0);
 }
 
@@ -155,7 +163,9 @@ const isOutcome = (o) => o === null || (!!o && OUTCOMES.includes(o.reported) && 
 const isEntry = (r) => isRef(r) && (r.scope === null || isStr(r.scope)) && isOutcome(r.outcome);
 const isList = (g) => !!g && isCount(g.count) && Array.isArray(g.rows) && g.listed === g.rows.length && g.listed <= g.count && g.rows.every(isEntry);
 
-const { revoke, records, allowed, refused_after: refused } = claims;
+const isRefused = (g) => !!g && isCount(g.count) && Array.isArray(g.by_reason) && g.by_reason.every((r) => isStr(r?.reason) && isCount(r.count) && r.count > 0 && isRef(r.first) && isRef(r.last));
+
+const { revoke, records, allowed, refused_after: refused, refused_order_not_known: refusedUnknown } = claims;
 const before = allowed?.before;
 const shape = [
   check(claims.type === TYPE, `claim type is ${JSON.stringify(claims.type)}, expected "${TYPE}"`),
@@ -172,11 +182,13 @@ const shape = [
   check(OUTCOMES.every((o) => isCount(allowed?.outcomes_reported?.[o])), 'claim allowed.outcomes_reported is not in the v1 form'),
   check(!!before && isCount(before.count) && (before.last === null || isEntry(before.last)), 'claim allowed.before is not in the v1 form'),
   check(isList(before?.reported_after_revoke), 'claim allowed.before.reported_after_revoke: not a count with its listed rows'),
+  check(isCount(before?.reported_order_not_known), 'claim allowed.before.reported_order_not_known is not a count'),
   check(isList(before?.unresolved) && isCount(before.unresolved.named_no_scope) && [null, 'app_reported_no_outcomes'].includes(before.unresolved.not_listed_because), 'claim allowed.before.unresolved: not a count with its listed rows'),
   check(isList(allowed?.order_not_known) && isCount(allowed.order_not_known.unresolved), 'claim allowed.order_not_known: not a count with its listed rows'),
   check(isList(allowed?.at_or_after) && isCount(allowed.at_or_after.unresolved), 'claim allowed.at_or_after: not a count with its listed rows'),
-  check(!!refused && isCount(refused.count) && Array.isArray(refused.by_reason) && refused.by_reason.every((g) => isStr(g?.reason) && isCount(g.count) && g.count > 0 && isRef(g.first) && isRef(g.last)), 'claim refused_after is not in the v1 form'),
-  check(isCount(claims.other_rows_after), 'claim other_rows_after is not a count'),
+  check(isRefused(refused), 'claim refused_after is not in the v1 form'),
+  check(isRefused(refusedUnknown), 'claim refused_order_not_known is not in the v1 form'),
+  check(isCount(claims.other_rows_after) && isCount(claims.other_rows_order_not_known), 'claim other_rows_after or other_rows_order_not_known is not a count'),
   check(Array.isArray(claims.limits) && claims.limits.length > 0 && claims.limits.every(isStr), 'the file states no limits'),
 ];
 if (answerConnection !== null) check(answerConnection === claims.connection_id, 'the answer names another connection than the signed file');
@@ -205,15 +217,19 @@ const reported = OUTCOMES.reduce((n, o) => n + allowed.outcomes_reported[o], 0);
 const total = before.count + unknown.count + late.count;
 check(reported + before.unresolved.count + before.unresolved.named_no_scope + unknown.unresolved + late.unresolved === total,
   'the counts disagree: reported outcomes plus unresolved checks is not the number of allowed checks');
-check(refused.by_reason.reduce((n, g) => n + g.count, 0) === refused.count, 'refused_after.count is not the sum of its reasons');
-check(new Set(refused.by_reason.map((g) => g.reason)).size === refused.by_reason.length, 'refused_after names a reason twice');
+for (const [name, group] of [['refused_after', refused], ['refused_order_not_known', refusedUnknown]]) {
+  check(group.by_reason.reduce((n, g) => n + g.count, 0) === group.count, `${name}.count is not the sum of its reasons`);
+  check(new Set(group.by_reason.map((g) => g.reason)).size === group.by_reason.length, `${name} names a reason twice`);
+  for (const g of group.by_reason) check(REFUSED.includes(g.reason), `${name}: ${JSON.stringify(g.reason)} is not a refusal in the v1 form`);
+}
 check((before.last === null) === (before.count === 0), 'before.last does not fit before.count');
-check(before.reported_after_revoke.count + before.unresolved.count + before.unresolved.named_no_scope <= before.count, 'the parts of allowed.before are more than its count');
+check(before.reported_after_revoke.count + before.reported_order_not_known + before.unresolved.count + before.unresolved.named_no_scope <= before.count, 'the parts of allowed.before are more than its count');
 check(unknown.unresolved <= unknown.count && late.unresolved <= late.count, 'a group has more unresolved checks than checks');
 check(before.unresolved.not_listed_because === null || (reported === 0 && before.unresolved.listed === 0), 'not_listed_because says no outcome was reported, the counts say otherwise');
-if (revoke.clock === 'database') check(unknown.count === 0, 'one clock dates the revoke and the rows, yet some have no known order');
-if (records.held_from === null) check(total + refused.count + claims.other_rows_after === 0, 'the file says no row is held, yet it holds checks');
-if (revoke.pending_exchange) check(total + refused.count + claims.other_rows_after === 0, 'the grant was cancelled before use, yet the file holds checks');
+if (lo === hi) check(unknown.count + before.reported_order_not_known + refusedUnknown.count + claims.other_rows_order_not_known === 0, 'one time divides before from after, yet some rows have no known order');
+const claimed = total + refused.count + refusedUnknown.count + claims.other_rows_after + claims.other_rows_order_not_known;
+if (records.held_from === null) check(claimed + records.reports_without_check === 0, 'the file says no row is held, yet it counts some');
+if (revoke.pending_exchange) check(claimed === 0, 'the grant was cancelled before use, yet the file holds checks');
 
 function checkRows(name, rows, { place, order, extra = () => true }) {
   rows.forEach((r, i) => {
@@ -228,16 +244,18 @@ function checkRows(name, rows, { place, order, extra = () => true }) {
 const NEAREST_FIRST = -1;
 const OLDEST_FIRST = 1;
 checkRows('before.last', before.last ? [before.last] : [], { place: 'before', order: NEAREST_FIRST });
-checkRows('before.reported_after_revoke', before.reported_after_revoke.rows, { place: 'before', order: NEAREST_FIRST, extra: (r) => r.outcome !== null && r.outcome.reported_at >= lo });
+checkRows('before.reported_after_revoke', before.reported_after_revoke.rows, { place: 'before', order: NEAREST_FIRST, extra: (r) => r.outcome !== null && r.outcome.reported_at >= hi });
 checkRows('before.unresolved', before.unresolved.rows, { place: 'before', order: NEAREST_FIRST, extra: (r) => r.outcome === null && r.scope !== null });
 checkRows('order_not_known', unknown.rows, { place: 'order_not_known', order: OLDEST_FIRST });
 checkRows('at_or_after', late.rows, { place: 'at_or_after', order: OLDEST_FIRST });
 for (const r of [...before.reported_after_revoke.rows, ...before.unresolved.rows]) {
   check(r.chain_seq <= before.last?.chain_seq, `before.last is not the last: row ${r.row_id} comes after it`);
 }
-for (const g of refused.by_reason) {
-  check(g.first.at >= lo && g.last.at >= lo, `refused_after ${g.reason}: a row is dated before the revoke`);
-  check(g.last.chain_seq <= headSeq && (g.count === 1 ? isDeepStrictEqual(g.first, g.last) : g.first.chain_seq < g.last.chain_seq), `refused_after ${g.reason}: first and last do not fit the count`);
+for (const [name, group, place] of [['refused_after', refused, 'at_or_after'], ['refused_order_not_known', refusedUnknown, 'order_not_known']]) {
+  for (const g of group.by_reason) {
+    check(placeOf(g.first.at) === place && placeOf(g.last.at) === place, `${name} ${g.reason}: a row is dated on the other side of the revoke`);
+    check(g.last.chain_seq <= headSeq && (g.count === 1 ? isDeepStrictEqual(g.first, g.last) : g.first.chain_seq < g.last.chain_seq), `${name} ${g.reason}: first and last do not fit the count`);
+  }
 }
 for (const [name, g] of [['before.reported_after_revoke', before.reported_after_revoke], ['before.unresolved', before.unresolved], ['order_not_known', unknown], ['at_or_after', late]]) {
   if (g.listed < g.count && g !== before.unresolved) notes.push(`${name} lists ${g.listed} of ${g.count} rows; the audit export holds the rest`);
@@ -277,6 +295,11 @@ function compareWithExport() {
     }
   }
   const chain = [...all.values()].filter((r) => Number(r.chain_seq) <= headSeq).sort((a, b) => a.chain_seq - b.chain_seq);
+  if (chain.length === 0 && headSeq >= 0 && records.held_from === null) {
+    // Retention deleted every row; the head is kept apart and outlives them.
+    notes.push('audit: the file says no row was held any more, and the export holds none. The chain head it names cannot be checked against a row');
+    return 'the audit export holds no row, as the file says; its chain head is not checked';
+  }
   if (!check(chain.length > 0 || headSeq < 0, `audit: the export holds no chained row of app ${claims.app_id} (${claims.environment}) up to the file's chain head`)) return null;
 
   const held = [];
@@ -311,7 +334,7 @@ function compareWithExport() {
   if (!whole) notes.push(`audit: the export is not the whole stretch the file covers: ${why}. A row missing from both would not show here; export the whole app and environment without filters`);
 
   const reports = new Map();
-  for (const h of held) if (h.status === 'outcome_reported') reports.set(h.metadata?.outcome_for, h);
+  for (const h of held) if (h.status === 'outcome_reported') reports.set(String(h.metadata?.outcome_for).toLowerCase(), h); // stored as the app spelled it
   const checks = held.filter((h) => ALLOWED.includes(h.status)).map((h) => {
     const o = reports.get(h.ref.row_id);
     return { ...h.ref, scope: h.scope, outcome: o ? { reported: o.metadata.outcome, reported_at: o.ref.at, row_id: o.ref.row_id, chain_seq: o.ref.chain_seq, row_hash: o.ref.row_hash } : null };
@@ -337,7 +360,8 @@ function compareWithExport() {
   }
   same('allowed checks before the revoke', before.count, heldBefore.length);
   if (before.last) check(isDeepStrictEqual(before.last, heldBefore.at(-1)), 'audit: the last allowed check before the revoke is another one in the export');
-  sameList('outcomes reported after the revoke', before.reported_after_revoke, heldBefore.filter((c) => c.outcome && c.outcome.reported_at >= lo).reverse());
+  sameList('outcomes reported after the revoke', before.reported_after_revoke, heldBefore.filter((c) => c.outcome && c.outcome.reported_at >= hi).reverse());
+  same('outcomes reported at an unknown order to the revoke', before.reported_order_not_known, heldBefore.filter((c) => c.outcome && placeOf(c.outcome.reported_at) === 'order_not_known').length);
   sameList('unresolved checks before the revoke', before.unresolved, openBefore.filter((c) => c.scope !== null).reverse());
   same('unresolved checks that named no scope', before.unresolved.named_no_scope, openBefore.filter((c) => c.scope === null).length);
   sameList('checks of unknown order', unknown, at('order_not_known'));
@@ -348,15 +372,22 @@ function compareWithExport() {
   const ids = new Set(held.map((h) => h.ref.row_id));
   same('reports whose check is no longer held', records.reports_without_check, [...reports.keys()].filter((id) => !ids.has(id)).length);
 
-  const after = held.filter((h) => ![...ALLOWED, 'outcome_reported'].includes(h.status) && h.ref.at >= lo);
-  for (const g of refused.by_reason) {
-    const rows = after.filter((h) => h.status === g.reason);
-    same(`refused checks (${g.reason})`, g.count, rows.length);
-    if (rows.length === g.count) check(isDeepStrictEqual(g.first, rows[0].ref) && isDeepStrictEqual(g.last, rows.at(-1).ref), `audit: refused checks (${g.reason}): first or last row differs from the export`);
+  const rest = held.filter((h) => ![...ALLOWED, 'outcome_reported'].includes(h.status));
+  for (const [name, group, others, place] of [
+    ['after the revoke', refused, claims.other_rows_after, 'at_or_after'],
+    ['of unknown order', refusedUnknown, claims.other_rows_order_not_known, 'order_not_known'],
+  ]) {
+    const here = rest.filter((h) => placeOf(h.ref.at) === place);
+    for (const reason of REFUSED) {
+      const g = group.by_reason.find((x) => x.reason === reason);
+      const rows = here.filter((h) => h.status === reason);
+      same(`refused checks ${name} (${reason})`, g?.count ?? 0, rows.length);
+      if (g && rows.length === g.count) check(isDeepStrictEqual(g.first, rows[0].ref) && isDeepStrictEqual(g.last, rows.at(-1).ref), `audit: refused checks ${name} (${reason}): first or last row differs from the export`);
+    }
+    const unclassified = here.filter((h) => !REFUSED.includes(h.status));
+    same(`other rows ${name}`, others, unclassified.length);
+    if (unclassified.length) notes.push(`audit: statuses counted as other rows ${name}: ${[...new Set(unclassified.map((h) => h.status))].join(', ')}`);
   }
-  const others = after.filter((h) => !refused.by_reason.some((g) => g.reason === h.status));
-  same('other rows after the revoke', claims.other_rows_after, others.length);
-  if (others.length) notes.push(`audit: statuses the file counts as other rows: ${[...new Set(others.map((h) => h.status))].join(', ')}`);
   if (records.unchained_rows) notes.push(`${records.unchained_rows} rows from before the audit chain are counted in the file; they carry no hash and are not checked`);
   return whole ? 'every count and listed row matched in the audit export' : 'counts and listed rows matched in the audit export given, which is not the whole stretch';
 }
@@ -373,15 +404,17 @@ function compareWithTrail() {
   check(sha256hex(row.chain_input) === row.row_hash, 'ledger: SHA-256(chain_input) is not the row\'s row_hash (row altered)');
   check(sha256hex(row.chain_input) === trail.row_hash, 'ledger: the row\'s hash is not the one in the file');
   // v1, id, app_id, app_user_id, caller_class, scope_group, event, actor,
-  // environment, terms_version, metadata, created_at, prev_hash
+  // environment, terms_version, metadata, created_at, prev_hash. A user id may
+  // hold a line break, so the fields after it are counted from the end.
   const f = row.chain_input.split('\n');
+  const [event, actor, environment, , metadata, createdAt] = f.slice(-7);
   let m = null;
-  try { m = JSON.parse(f[10]); } catch { /* reported below */ }
-  if (!check(f.length === 13 && f[0] === 'v1' && m, 'ledger: chain_input is not in the v1 consent format')) return;
-  check(f[1] === trail.row_id && f[2] === claims.app_id && f[6] === 'connection_revoked' && f[8] === claims.environment && m.connection_id === claims.connection_id, 'ledger: the hashed row is not the revoke of this connection in this app and environment');
-  check(f[11] === trail.at, 'ledger: the hashed time differs from the file\'s');
+  try { m = JSON.parse(metadata); } catch { /* reported below */ }
+  if (!check(f.length >= 13 && f[0] === 'v1' && m, 'ledger: chain_input is not in the v1 consent format')) return;
+  check(f[1] === trail.row_id && f[2] === claims.app_id && event === 'connection_revoked' && environment === claims.environment && m.connection_id === claims.connection_id, 'ledger: the hashed row is not the revoke of this connection in this app and environment');
+  check(createdAt === trail.at, 'ledger: the hashed time differs from the file\'s');
   // The hosted step and the kill switch are named by the row's actor.
-  const by = { consent_page: 'user_at_consent_page', kill_switch: 'kill_switch' }[f[7]]
+  const by = { consent_page: 'user_at_consent_page', kill_switch: 'kill_switch' }[actor]
     ?? (['app_api_key', 'owner_dashboard'].includes(m.revoked_by) ? m.revoked_by : 'not_recorded');
   check(by === revoke.revoked_by, `ledger: the hashed row says revoked by ${by}, the file says ${revoke.revoked_by}`);
 }

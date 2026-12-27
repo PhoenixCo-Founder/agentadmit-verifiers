@@ -105,13 +105,15 @@ if (opt('--ledger')) {
 
 /** chain_input v1 of a consent event (the database trigger's format):
  *  v1, id, app_id, app_user_id, caller_class, scope_group, event, actor,
- *  environment, terms_version, metadata JSON, created_at, prev_hash. */
+ *  environment, terms_version, metadata JSON, created_at, prev_hash. A user id
+ *  may hold a line break, so the fields after it are counted from the end. */
 function parseChainInput(ci) {
   const f = ci.split('\n');
-  if (f.length !== 13 || f[0] !== 'v1') return null;
+  if (f.length < 13 || f[0] !== 'v1') return null;
+  const [event, actor, environment, , json, created_at] = f.slice(-7);
   let metadata = null;
-  try { metadata = JSON.parse(f[10]); } catch { return null; }
-  return { id: f[1], app_id: f[2], event: f[6], actor: f[7], environment: f[8], metadata, created_at: f[11] };
+  try { metadata = JSON.parse(json); } catch { return null; }
+  return { id: f[1], app_id: f[2], event, actor, environment, metadata, created_at };
 }
 
 function verifyOne({ jws }) {
