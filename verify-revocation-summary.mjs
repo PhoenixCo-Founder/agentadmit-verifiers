@@ -134,7 +134,7 @@ let answerConnection = null;
 if (raw.startsWith('{')) {
   let body;
   try { body = JSON.parse(raw); } catch { unusable('the input is neither a compact JWS nor JSON'); }
-  if (typeof body.revocation_summary !== 'string') unusable(`no revocation_summary in the input${body.error ? ` (the service answered ${body.error})` : ''}`);
+  if (typeof body.revocation_summary !== 'string') unusable(`no revocation_summary in the input${typeof body.error === 'string' && body.error ? ` (the service answered ${body.error})` : ''}`);
   if (typeof body.connection_id !== 'string' || !body.connection_id) unusable('the answer names no connection_id');
   answerConnection = body.connection_id;
   raw = body.revocation_summary;
@@ -733,6 +733,9 @@ function compareWithTrail() {
   // The hosted step and the kill switch are named by the row's actor.
   const by = { consent_page: 'user_at_consent_page', kill_switch: 'kill_switch' }[actor]
     ?? (['app_api_key', 'owner_dashboard'].includes(m.revoked_by) ? m.revoked_by : 'not_recorded');
+  // Rows written since the summary exists say it; an older one may not.
+  const cancelled = m.pending_exchange ?? null;
+  check(cancelled === null || cancelled === revoke.pending_exchange, `ledger: the hashed row says pending_exchange ${JSON.stringify(cancelled)}, the file says ${revoke.pending_exchange}`);
   check(by === revoke.revoked_by, `ledger: the hashed row says revoked by ${by}, the file says ${revoke.revoked_by}`);
 }
 

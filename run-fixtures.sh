@@ -317,6 +317,47 @@ lacks_line '^PASS: '                                        "receipt: no line of
 expect 2 "receipt: --keys is no JSON and holds line breaks" node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys "$tmpdir/text.json"
 lacks_line '^PASS: '                                        "receipt: no line of it reads as a result"
 rm -rf "$tmpdir"
+# The revoke's own row says the grant was cancelled before its exchange; the signed file says so, or not.
+tmpdir="$(mktemp -d)"
+node - "$tmpdir" <<'JS'
+const crypto = require("crypto"), fs = require("fs"), dir = process.argv[2];
+const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+fs.writeFileSync(`${dir}/pending.pem`, publicKey.export({ type: "spki", format: "pem" }));
+const read = (jwt) => fs.readFileSync(`fixtures/${jwt}`, "utf8").trim().split(".");
+const claimsOf = (jwt) => JSON.parse(Buffer.from(read(jwt)[1], "base64url"));
+const write = (name, jwt, claims) => {
+  const input = `${read(jwt)[0]}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}`;
+  fs.writeFileSync(`${dir}/${name}.jwt`, `${input}.${crypto.sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url")}`);
+};
+function ledger(name, file) {
+  const doc = JSON.parse(fs.readFileSync(`fixtures/${file}`, "utf8")), row = doc.events[0];
+  const metadata = { ...row.metadata, pending_exchange: true };
+  row.chain_input = row.chain_input.replace(JSON.stringify(row.metadata), JSON.stringify(metadata));
+  row.metadata = metadata;
+  row.row_hash = crypto.createHash("sha256").update(row.chain_input).digest("hex");
+  fs.writeFileSync(`${dir}/${name}.json`, JSON.stringify({ ...doc, events: [row], count: 1 }));
+  return row;
+}
+const receipt = { ...claimsOf("revocation-receipt-valid.jwt"), ledger_row_hash: ledger("pending-receipt-ledger", "revocation-ledger.json").row_hash };
+write("pending-receipt-said", "revocation-receipt-valid.jwt", { ...receipt, pending_exchange: true });
+write("pending-receipt-not-said", "revocation-receipt-valid.jwt", receipt);
+const row_hash = ledger("pending-summary-ledger", "summary-ledger.json").row_hash;
+const cancelled = claimsOf("revocation-summary-cancelled.jwt"), used = claimsOf("revocation-summary-valid.jwt");
+for (const [name, c] of [["pending-summary-said", cancelled], ["pending-summary-not-said", used]]) {
+  write(name, "revocation-summary-valid.jwt", { ...c, revoke: { ...c.revoke, trail_row: { ...used.revoke.trail_row, row_hash } } });
+}
+JS
+for f in receipt summary; do
+  P="node verify-revocation-$f.mjs $tmpdir/pending-$f"; O="--public-key $tmpdir/pending.pem --ledger $tmpdir/pending-$f-ledger.json"
+  expect 0 "$f: cancelled before its exchange, its row says so"   $P-said.jwt $O
+  expect 1 "$f: its row says cancelled before the exchange, the file does not" $P-not-said.jwt $O
+  says "the hashed row says pending_exchange true" "$f: the difference is named"
+done
+echo '{"error":{"toString":null}}' > "$tmpdir/error-object.json"
+expect 2 "summary: an error answer that is no text"        $S "$tmpdir/error-object.json" $K
+says "no revocation_summary in the input" "summary: it is told in one line"
+rm -rf "$tmpdir"
+expect 0 "chains: every column of every row changed, one at a time" python3 fixtures/sweep-chain-columns.py
 expect 0 "summary: every column and claim changed, one at a time" node fixtures/sweep-revocation-summary.mjs
 tail -4 /tmp/agentadmit-verifiers-out.txt
 expect 0 "summary: right files of 400 random histories pass" node fixtures/random-revocation-summary.mjs

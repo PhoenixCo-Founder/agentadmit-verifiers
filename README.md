@@ -6,8 +6,8 @@ They exist so that an auditor, a customer's security team, or anyone holding an 
 
 | Verifier | Input | Proves |
 | --- | --- | --- |
-| `verify_consent_chain.py` | `GET /api/v1/consent/export` | Every decision event on the consent trail is intact, in order, and continuous from genesis. A deleted, altered, or reordered event breaks every later fingerprint. |
-| `verify_audit_chain.py` | `GET /api/v1/audit/export` | Every verified call in the per-call audit trail is intact, ordered, and continuous; a first row that points into pruned history is reported as an anchor, not a failure. |
+| `verify_consent_chain.py` | `GET /api/v1/consent/export` | Every decision event on the consent trail is intact, in order, and continuous from genesis, and its readable columns say what the hashed text says. A deleted, altered, or reordered event breaks a fingerprint or the link after it. |
+| `verify_audit_chain.py` | `GET /api/v1/audit/export` | Every verified call in the per-call audit trail is intact, ordered, and continuous, and its readable columns say what the hashed text says; a first row that points into pruned history is reported as an anchor, not a failure. |
 | `verify-consent-evidence.mjs` | `GET /api/v1/connections/{id}/evidence?include_raw=true`, a consent export, or a bare evidence object | A user-verified WebAuthn ceremony (Face ID, Touch ID, Windows Hello, a security key) signed a commitment to the exact recorded parameters: a grant, a confirm-each-time action, a consent-switch change, or a protective-boundary change. |
 | `verify-revocation-receipt.mjs` | A revoke answer (`POST /api/v1/revoke`, single or bulk), the `.jwt` file the hosted review step saves, plus the app's public keys from `GET /api/v1/apps/{app_id}/signing-keys` and optionally a consent export | The app's signing key signed this record of when the app revoked the agent's access, and (with `--ledger`) the record points at that `connection_revoked` row of the consent trail, whose hash is recomputed. |
 | `verify-revocation-summary.mjs` | `GET /api/v1/connections/{id}/revocation-summary` or the `.jwt` file the dashboard saves, plus the app's public keys, and optionally an audit export and a consent export | The app's signing key signed this summary of the app's check records around a revoke, and (with `--audit`) every count and listed row of the audit chain in it equals what the export given holds. When no row was held any more, no count can be confirmed, and the line beside `PASS` says so. |
@@ -18,13 +18,13 @@ Python 3.8+ and Node.js 18+; standard library only, with one exception: checking
 
 ```bash
 # consent trail
-curl -s 'https://agentadmit.com/api/v1/consent/export?environment=live&format=json&limit=10000' \
-  -H "Authorization: Bearer $AGENTADMIT_API_KEY" -o consent-export.json
+curl --fail-with-body -sS 'https://agentadmit.com/api/v1/consent/export?environment=live&format=json&limit=1000' \
+  -H "Authorization: Bearer $AGENTADMIT_API_KEY" -o consent-export.json &&
 python3 verify_consent_chain.py consent-export.json
 
 # per-call audit trail
-curl -s 'https://agentadmit.com/api/v1/audit/export?environment=live&format=json&limit=10000' \
-  -H "Authorization: Bearer $AGENTADMIT_API_KEY" -o audit-export.json
+curl --fail-with-body -sS 'https://agentadmit.com/api/v1/audit/export?environment=live&format=json&limit=1000' \
+  -H "Authorization: Bearer $AGENTADMIT_API_KEY" -o audit-export.json &&
 python3 verify_audit_chain.py audit-export.json
 
 # passkey evidence for one connection, bound to values you already hold
@@ -43,10 +43,10 @@ node verify-revocation-receipt.mjs revoke-answer.json --keys signing-keys.json -
 
 # a revocation summary, every row recounted from the audit export (one --audit per page);
 # take the export after the summary: rows stored after the file was made are left out
-curl -s 'https://agentadmit.com/api/v1/connections/conn_.../revocation-summary' \
-  -H "Authorization: Bearer $AGENTADMIT_API_KEY" -o summary.json
-curl -s 'https://agentadmit.com/api/v1/audit/export?environment=live&format=json&limit=10000' \
-  -H "Authorization: Bearer $AGENTADMIT_API_KEY" -o audit-export.json
+curl --fail-with-body -sS 'https://agentadmit.com/api/v1/connections/conn_.../revocation-summary' \
+  -H "Authorization: Bearer $AGENTADMIT_API_KEY" -o summary.json &&
+curl --fail-with-body -sS 'https://agentadmit.com/api/v1/audit/export?environment=live&format=json&limit=1000' \
+  -H "Authorization: Bearer $AGENTADMIT_API_KEY" -o audit-export.json &&
 node verify-revocation-summary.mjs summary.json --keys signing-keys.json --audit audit-export.json
 # when the summary's revoke.trail_row carries a row_hash, the app owner can also check the revoke's own row
 node verify-revocation-summary.mjs summary.json --keys signing-keys.json --audit audit-export.json --ledger consent-export.json
@@ -55,6 +55,8 @@ node verify-revocation-summary.mjs summary.json --keys signing-keys.json --audit
 `--ledger` needs a hashed row to compare with. A summary whose `revoke.trail_row` is null, or has a null `row_hash` (a revoke from before the consent trail was chained), fails with it and is checked without it.
 
 Both exports take the app's API key, or the app owner's dashboard session with `app_id=app_...` added. A Test Mode key reads only the test records: ask with `environment=test` (any other value answers `test_key_export_restricted`). Check the summary of a Test Mode connection against a test export, and the summary of a live connection against a live one.
+
+An answer of the service can hold at most 4.5 MB; a page over that is answered with HTTP 500 and no rows. `limit` goes up to 10,000, but rows with long texts reach that size sooner: 1,000 is what these commands ask for, and a smaller number helps when a page still fails.
 
 Exports are paginated: while `next_cursor` is not null, ask again with `cursor=` set to it. `verify-revocation-summary.mjs` takes `--audit` once per page. Everywhere else, join the pages' lists in export order into one JSON document (the page bodies one after another are not JSON), for example with `jq`:
 
@@ -81,11 +83,11 @@ Legacy records: evidence written before authenticator assurance tiers shipped (`
 ./run-fixtures.sh
 ```
 
-`fixtures/` holds synthetic exports and evidence generated by `fixtures/generate.mjs` with a throwaway P-256 key. The matrix includes deliberately broken fixtures (a deleted row, an altered row, format-2 outcome copies that no longer match hash-covered metadata, a commitment edited after signing, and a scope description edited after the ceremony) that must fail. Regenerate with `node fixtures/generate.mjs`. The revocation-receipt fixtures (a throwaway RSA key; a payload edited after signing, another key under the same `kid`, a receipt replayed for another connection, a revoke row edited in the export, a receipt pointing at another connection's row, a signed JWT without the receipt type) come from `node fixtures/generate-revocation-receipt.mjs`. The revocation-summary fixtures (among them a signed file that leaves out one check that was under way when the revoke landed, which passes alone and fails against the export) come from `node fixtures/generate-revocation-summary.mjs`. `node fixtures/sweep-revocation-summary.mjs`, part of the self-test, changes every column of every export row and every claim of the file one at a time (the few changes no check can see are named with their reasons in its source); `node fixtures/sweep-revocation-receipt.mjs` does the same for a receipt, the single and bulk answers and the revoke's own row; `node fixtures/random-revocation-summary.mjs`, also part of it, works out the summaries of 400 small random histories from their plain rows and checks that each passes: alone, against its export, and against an export filtered to the one connection.
+`fixtures/` holds synthetic exports and evidence generated by `fixtures/generate.mjs` with a throwaway P-256 key. The matrix includes deliberately broken fixtures (a deleted row, an altered row, format-2 outcome copies that no longer match hash-covered metadata, a commitment edited after signing, and a scope description edited after the ceremony) that must fail. Regenerate with `node fixtures/generate.mjs`. The revocation-receipt fixtures (a throwaway RSA key; a payload edited after signing, another key under the same `kid`, a receipt replayed for another connection, a revoke row edited in the export, a receipt pointing at another connection's row, a signed JWT without the receipt type) come from `node fixtures/generate-revocation-receipt.mjs`. The revocation-summary fixtures (among them a signed file that leaves out one check that was under way when the revoke landed, which passes alone and fails against the export) come from `node fixtures/generate-revocation-summary.mjs`. `python3 fixtures/sweep-chain-columns.py`, part of the self-test, changes every column of every row of the audit and consent exports one at a time and leaves the hashed text alone: each change must be refused on the row itself (with `--audit` or `--consent` it does the same on an export of your own). `node fixtures/sweep-revocation-summary.mjs`, part of it too, changes every column of every export row and every claim of the file one at a time (the few changes no check can see are named with their reasons in its source); `node fixtures/sweep-revocation-receipt.mjs` does the same for a receipt, the single and bulk answers and the revoke's own row; `node fixtures/random-revocation-summary.mjs`, also part of it, works out the summaries of 400 small random histories from their plain rows and checks that each passes: alone, against its export, and against an export filtered to the one connection.
 
 ## What is independent here
 
-The consent and audit chain verifiers recompute SHA-256 fingerprints from the exported chain inputs. They contain no knowledge of the AgentAdmit service or its database, and they work on any export copy held outside the service.
+The consent and audit chain verifiers recompute SHA-256 fingerprints from the exported chain inputs and compare every readable column with them. They contain no knowledge of the AgentAdmit service or its database, and they work on any export copy held outside the service.
 
 The consent evidence verifier (`verify-consent-evidence.mjs`) applies WebAuthn assertion verification: it checks that a user-verified passkey signed a commitment to the exact recorded parameters. By default it uses the authenticator public key carried in the export (`evidence.public_key`), which means verification trusts the export for that field.
 
