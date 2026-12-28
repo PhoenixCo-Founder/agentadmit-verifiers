@@ -174,6 +174,9 @@ const isCount = (v) => Number.isInteger(v) && v >= 0;
 /** A position in a chain; the first row of a chain has 1. */
 const isSeq = (v) => Number.isSafeInteger(v) && v >= 1;
 const isUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+/** A row id as the service writes it. Rows are looked up by it, so another
+ * spelling of the same id would be another row. */
+const isRowId = (v) => isUuid(v) && v === v.toLowerCase();
 const isHash = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 /** UTC with microseconds, so that times compare as text; null = not a UTC time.
  * A day or an hour that does not exist is no time (February 30 would parse as
@@ -395,6 +398,12 @@ function wrongColumn(row) {
 function wrongCopy(row, metadata, at) {
   if (micros(isStr(row.timestamp) && row.timestamp.replace(/\+00(:?00)?$/, 'Z').replace(' ', 'T')) !== at) return 'timestamp';
   if (!isDeepStrictEqual(row.metadata, metadata)) return 'metadata';
+  return wrongOutcome(row, metadata);
+}
+
+/** The outcome column that contradicts the row's metadata, or null. On a row
+ * that is no report all three are empty, or outcome is "unreported". */
+function wrongOutcome(row, metadata) {
   const report = row.status === 'outcome_reported';
   for (const name of ['outcome', 'outcome_for', 'status_class']) {
     let [shown, hashed] = [row[name], metadata?.[name] ?? null];
@@ -449,8 +458,8 @@ function compareWithExport() {
     if (doc.app_id === undefined) named = false;
     for (const r of rows) {
       // A row from before the audit chain has chain_seq null, never none.
-      if (!r || !isStr(r.id) || !isStr(r.app_id) || !(r.environment === null || isStr(r.environment)) || !(r.chain_seq === null || isSeq(r.chain_seq))) {
-        unusable(`--audit: ${file} holds an entry that is not a row of the export (id, app_id, environment and chain_seq are needed)`);
+      if (!r || !isRowId(r.id) || !isStr(r.app_id) || !(r.environment === null || isStr(r.environment)) || !(r.chain_seq === null || isSeq(r.chain_seq))) {
+        unusable(`--audit: ${file} holds an entry that is not a row of the export (id as a lower-case UUID, app_id, environment and chain_seq are needed)`);
       }
       if (!check(r.app_id === claims.app_id, `audit: ${file} holds a row of app ${r.app_id}, the summary names app ${claims.app_id}`)) return null;
     }
@@ -458,7 +467,9 @@ function compareWithExport() {
       // Every row is read before any is left out, so that no column can move a
       // row out of the comparison: not its environment, connection or position.
       const column = wrongColumn(r);
-      const h = r.chain_seq === null || column ? column : hashedRow(r);
+      // A row from before the chain has no hashed text; what its own columns say must still fit.
+      const unhashed = () => { const name = wrongOutcome(r, r.metadata); return name && `the ${name} column speaks of an outcome, the row is no outcome report`; };
+      const h = column ?? (r.chain_seq === null ? unhashed() : hashedRow(r));
       if (typeof h === 'string') fails.push(`audit: row ${r.id}: ${h}`);
       if (given.has(r.id) && !isDeepStrictEqual(given.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
       given.set(r.id, r);
@@ -487,8 +498,16 @@ function compareWithExport() {
   }
   // Between two positions that follow each other nothing can be missing, so the
   // later row must name the earlier one, and the first row after the head the head.
+  // Only the first row a chain ever had names no earlier one, also where rows
+  // between two positions are missing.
+  const lowest = new Map(headSeq < 0 ? [] : [[claims.environment, headSeq]]);
   for (const r of chainedRows.values()) {
     const environment = r.environment ?? 'unknown';
+    lowest.set(environment, Math.min(r.chain_seq, lowest.get(environment) ?? r.chain_seq));
+  }
+  for (const r of chainedRows.values()) {
+    const environment = r.environment ?? 'unknown';
+    check(r.prev_hash === null ? r.chain_seq === lowest.get(environment) : isHash(r.prev_hash), `audit: row ${r.id} at position ${r.chain_seq} ${r.prev_hash === null ? `names no earlier row, yet its chain has one at position ${lowest.get(environment)}` : 'has a prev_hash that is no hash'}`);
     const earlier = positions.get(`${environment} ${r.chain_seq - 1}`);
     if (earlier) check(r.prev_hash === earlier.row_hash, `audit: row ${r.id} at position ${r.chain_seq} does not follow row ${earlier.id} at position ${earlier.chain_seq}: its prev_hash is another one`);
     else if (environment === claims.environment && r.chain_seq === headSeq + 1) check(r.prev_hash === records.chain_head?.row_hash, `audit: row ${r.id} at position ${r.chain_seq} does not follow the file's chain head at position ${headSeq}: its prev_hash is another one`);
@@ -553,16 +572,25 @@ function compareWithExport() {
   // when the export runs unbroken from the oldest row held to the head.
   const unbroken = chain.every((r, i) => i === 0 || r.prev_hash === chain[i - 1].row_hash);
   const firstHash = hashed[0];
-  const reachesBack = !!firstHash && typeof firstHash !== 'string' && (records.held_from === null || firstHash.ref.at <= records.held_from);
+  const startsAt = typeof firstHash === 'string' ? undefined : firstHash?.ref.at;
+  // The first row given may name an earlier one of the very same time. When the
+  // file says the first row of the chain was held, that one is missing here.
+  const earlierHeld = startsAt === records.held_from && records.held_from_is_chain_start === true && chain[0].prev_hash !== null;
+  const reachesBack = startsAt !== undefined && (records.held_from === null || startsAt <= records.held_from) && !earlierHeld;
   if (reachesBack && unbroken && records.held_from !== null) {
     const oldest = chain[hashed.findIndex((h) => h.ref?.at === records.held_from)];
     check(oldest && (oldest.prev_hash === null) === records.held_from_is_chain_start, 'audit: the oldest row the file says is held is not in the export as described');
   }
   const whole = headSeq < 0 || (unbroken && reachesBack && !!head);
   const why = !head ? 'it does not reach the chain head the file names'
+    : earlierHeld ? 'its first row names an earlier one, and the file says the first row of the chain was held'
     : !reachesBack ? `it starts later than ${records.held_from}, from where the file read`
       : 'rows between its first and last are missing (a filtered export, or a page left out)';
   if (!whole) notes.push(`audit: the export is not the whole stretch the file covers: ${why}. A row missing from both would not show here; export the whole app and environment without filters`);
+
+  if (whole && startsAt !== undefined && startsAt === records.held_from && chain[0].prev_hash !== null) {
+    notes.push(`audit: the first row given is dated ${startsAt}, from where the file read, and names an earlier row; that one is taken as deleted by retention. A row of the very same time, missing from both, would not show`);
+  }
 
   const reports = new Map(held.filter((h) => h.status === 'outcome_reported').map((h) => [h.metadata.outcome_for.toLowerCase(), h]));
   const checks = held.filter((h) => ALLOWED.includes(h.status)).map((h) => {

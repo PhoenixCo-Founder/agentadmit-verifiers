@@ -44,6 +44,8 @@ import fs from 'node:fs';
 const TYP = 'agentadmit-revocation-receipt+jwt';
 const TYPE = 'agentadmit.revocation_receipt.v1';
 const REVOKED_BY = new Set(['app_api_key', 'owner_dashboard', 'user_at_consent_page', 'kill_switch', 'not_recorded']);
+/** Why an answer carries no receipt. */
+const UNAVAILABLE = ['ledger_write_failed', 'signing_key_unavailable', 'no_ledger_row'];
 
 const args = process.argv.slice(2);
 const VALUE_FLAGS = new Set(['--public-key', '--keys', '--ledger', '--expect', '--issuer']);
@@ -74,26 +76,51 @@ const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('h
 
 // ---- collect the receipts to check ----
 let receipts = [];
+/** What one answer or bulk entry says: a receipt, or null and a documented
+ * reason. Anything else (neither, both, another type) is no answer of the
+ * service; the return value is then the sentence that says so. */
+function wrongAnswer(entry) {
+  const { revocation_receipt: receipt, revocation_receipt_unavailable: reason } = entry;
+  if (typeof receipt === 'string' && receipt) return reason === undefined ? null : 'it carries a receipt and a reason why there is none';
+  if (receipt !== null) return 'it carries neither a receipt nor null in its place';
+  return UNAVAILABLE.includes(reason) ? null : `it carries no receipt, and the reason given is ${reason === undefined ? 'missing' : `${JSON.stringify(reason)}, which is none of ${UNAVAILABLE.join(', ')}`}`;
+}
+function refuse(message) { console.log(`FAIL: ${message}`); process.exit(1); }
 if (raw.startsWith('{')) {
-  const body = JSON.parse(raw);
-  if (typeof body.revocation_receipt === 'string') receipts.push({ jws: body.revocation_receipt, connection_id: body.connection_id ?? null });
-  else if (Array.isArray(body.revocation_receipts)) {
-    // Each connection the answer names has one entry of its own, a receipt or
-    // the reason there is none: a missing or doubled one is not a full answer.
-    const labels = body.revocation_receipts.map((r) => r?.connection_id);
-    const missing = (Array.isArray(body.connection_ids) ? body.connection_ids : []).filter((id) => !labels.includes(id));
-    if (!labels.every((id) => typeof id === 'string' && id) || new Set(labels).size !== labels.length || missing.length) {
-      console.log(`FAIL: the bulk answer does not hold one entry for each connection${missing.length ? ` (none for ${missing.join(', ')})` : ''}`);
-      process.exit(1);
+  let body;
+  try { body = JSON.parse(raw); } catch { unusable('the input starts like a JSON answer and is not JSON'); }
+  const single = ['revocation_receipt', 'revocation_receipt_unavailable', 'connection_id'].filter((k) => k in body);
+  const bulk = ['revocation_receipts', 'connection_ids', 'revoked_count'].filter((k) => k in body);
+  if (single.length && bulk.length) refuse(`the answer mixes the single form (${single.join(', ')}) and the bulk form (${bulk.join(', ')})`);
+  if (bulk.length) {
+    // Each connection the answer names has one entry of its own, and each entry
+    // is of a connection the answer names: more, fewer or a double is not it.
+    const entries = body.revocation_receipts;
+    if (!Array.isArray(entries)) refuse('the bulk answer has no revocation_receipts[]');
+    const labels = entries.map((r) => r?.connection_id);
+    if (!labels.every((id) => typeof id === 'string' && id)) refuse('an entry of the bulk answer names no connection');
+    if (!Array.isArray(body.connection_ids)) refuse('the bulk answer has no connection_ids[]');
+    const missing = body.connection_ids.filter((id) => !labels.includes(id));
+    const extra = labels.filter((id) => !body.connection_ids.includes(id));
+    if (missing.length || extra.length || new Set(labels).size !== labels.length || body.connection_ids.length !== labels.length) {
+      refuse(`the bulk answer does not hold one entry for each connection${missing.length ? ` (none for ${missing.join(', ')})` : ''}${extra.length ? ` (${extra.join(', ')} is not in connection_ids)` : ''}`);
     }
-    for (const r of body.revocation_receipts) {
-      if (typeof r.revocation_receipt === 'string') receipts.push({ jws: r.revocation_receipt, connection_id: r.connection_id ?? null });
-      else console.log(`note: ${r.connection_id}: no receipt (${r.revocation_receipt_unavailable ?? 'no reason given'})`);
+    if (body.revoked_count !== labels.length) refuse(`the bulk answer says ${JSON.stringify(body.revoked_count)} connections were revoked and names ${labels.length}`);
+    for (const r of entries) {
+      const wrong = wrongAnswer(r);
+      if (wrong) refuse(`the entry of ${r.connection_id}: ${wrong}`);
     }
-    if (expected?.connection_id) receipts = receipts.filter((r) => r.connection_id === expected.connection_id);
-  } else if (body.revocation_receipt === null) {
-    console.log(`FAIL: the answer carries no receipt (${body.revocation_receipt_unavailable ?? 'no reason given'})`);
-    process.exit(1);
+    for (const r of entries) {
+      if (expected?.connection_id !== undefined && r.connection_id !== expected.connection_id) continue;
+      if (r.revocation_receipt) receipts.push({ jws: r.revocation_receipt, connection_id: r.connection_id });
+      else console.log(`note: ${r.connection_id}: no receipt (${r.revocation_receipt_unavailable})`);
+    }
+  } else if (single.length) {
+    const wrong = wrongAnswer(body);
+    if (wrong) refuse(`the answer is not in the documented form: ${wrong}`);
+    if (body.connection_id !== undefined && !(typeof body.connection_id === 'string' && body.connection_id)) refuse('the answer\'s connection_id is not a connection');
+    if (body.revocation_receipt === null) refuse(`the answer carries no receipt (${body.revocation_receipt_unavailable})`);
+    receipts.push({ jws: body.revocation_receipt, connection_id: body.connection_id ?? null });
   }
 } else {
   receipts.push({ jws: raw, connection_id: null });
@@ -204,6 +231,11 @@ function verifyOne({ jws, connection_id: labelled }) {
         if (h.environment !== claims.environment) fails.push('ledger: hashed environment differs from the receipt');
         if (h.metadata?.connection_id !== claims.connection_id) fails.push('ledger: hashed metadata.connection_id differs from the receipt');
         if (claims.request_id_in_ledger === true && h.metadata?.receipt_request_id !== claims.request_id) fails.push('ledger: hashed metadata.receipt_request_id differs from the receipt\'s request_id');
+        // The hosted step and the kill switch are named by the row's actor.
+        const by = { consent_page: 'user_at_consent_page', kill_switch: 'kill_switch' }[h.actor]
+          ?? (['app_api_key', 'owner_dashboard'].includes(h.metadata?.revoked_by) ? h.metadata.revoked_by : 'not_recorded');
+        if (by !== claims.revoked_by) fails.push(`ledger: the hashed row says revoked by ${by}, the receipt says ${claims.revoked_by}`);
+        if (claims.request_id_in_ledger === false && h.metadata?.receipt_request_id != null) fails.push('request_id_in_ledger is false, yet the hashed row holds a request id');
         if (claims.request_id_in_ledger === false) notes.push('request_id_in_ledger is false: the row was written before receipts existed, so the request id is not in it');
         for (const [col, val] of [['event', h.event], ['app_id', h.app_id], ['environment', h.environment]]) {
           if (row[col] !== undefined && row[col] !== val) notes.push(`ledger: exported column ${col} (${JSON.stringify(row[col])}) differs from the hashed value; the hashed value was used`);

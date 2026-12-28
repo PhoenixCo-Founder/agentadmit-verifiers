@@ -15,6 +15,10 @@
  *   revocation-answer-bulk.json (two connections, --expect selects one)          PASS
  *   revocation-answer-bulk-mislabelled.json  one receipt under two connections   FAIL (names both)
  *   revocation-answer-bulk-doubled.json  one entry twice, the other missing        FAIL (names the missing one)
+ *   revocation-answer-bulk-partial.json  one receipt, one documented reason       PASS (names the one without)
+ *   revocation-answer-bulk-no-receipt-field.json  an entry with neither            FAIL
+ *   revocation-answer-mixed.json      a single answer and a bulk answer in one   FAIL
+ *   revocation-answer-bulk-one-named.json  two receipts, one connection named     FAIL (names the other)
  *   revocation-receipt-tampered.jwt   payload edited after signing                FAIL (signature)
  *   signing-keys-wrong-key.json       another key under the same kid              FAIL (signature)
  *   revocation-receipt-valid.jwt --expect another connection (a replayed record) FAIL (--expect)
@@ -94,13 +98,19 @@ writeJson('revocation-answer-bulk-doubled.json', {
   ok: true, revoked_count: 2, connection_ids: ['conn_fixture0001', 'conn_fixture0002'], revoked_at: '2026-12-15T21:00:00.000Z', tokens_revoked: true,
   revocation_receipts: [1, 2].map(() => ({ connection_id: 'conn_fixture0001', revocation_receipt: valid })),
 });
-writeJson('revocation-answer-bulk.json', {
+const bulk = {
   ok: true, revoked_count: 2, connection_ids: ['conn_fixture0001', 'conn_fixture0002'], revoked_at: '2026-12-15T21:00:00.000Z', tokens_revoked: true,
   revocation_receipts: [
     { connection_id: 'conn_fixture0001', revocation_receipt: valid },
     { connection_id: 'conn_fixture0002', revocation_receipt: sign(claimsFor(rowB, 'conn_fixture0002', reqB)) },
   ],
-});
+};
+writeJson('revocation-answer-bulk.json', bulk);
+const second = (entry) => ({ ...bulk, revocation_receipts: [bulk.revocation_receipts[0], { connection_id: 'conn_fixture0002', ...entry }] });
+writeJson('revocation-answer-bulk-partial.json', second({ revocation_receipt: null, revocation_receipt_unavailable: 'ledger_write_failed' }));
+writeJson('revocation-answer-bulk-no-receipt-field.json', second({}));
+writeJson('revocation-answer-mixed.json', { ...JSON.parse(fs.readFileSync(path.join(here, 'revocation-answer-bulk-doubled.json'), 'utf8')), revocation_receipt: valid });
+writeJson('revocation-answer-bulk-one-named.json', { ...bulk, revoked_count: 1, connection_ids: ['conn_fixture0001'] });
 
 // Payload edited after signing: the time moved one hour later.
 {

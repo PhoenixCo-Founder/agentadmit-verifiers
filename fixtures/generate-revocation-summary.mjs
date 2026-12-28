@@ -187,6 +187,20 @@ const reportedLater = (target, status_class = null) => {
 writeJson('summary-audit-export-late-second-report.json', reportedLater(done));
 writeJson('summary-audit-export-late-first-report.json', reportedLater(openOld));
 writeJson('summary-audit-export-no-such-class.json', reportedLater(openOld, '9xx'));
+{
+  // Later rows, whole in themselves: a report on itself under an id in upper
+  // case, and a second row that names no earlier one, one position left free.
+  const late = reportedLater(openOld);
+  const r = late.rows.at(-1);
+  const again = (change, columns) => {
+    const chain_input = change(r.chain_input);
+    return page([...late.rows.slice(0, -1), { ...r, ...columns, chain_input, row_hash: sha256hex(chain_input) }]);
+  };
+  const id = r.id.toUpperCase();
+  writeJson('summary-audit-export-upper-case-id.json', again((t) => t.replace(r.id, id).replace(openOld.id, id), { id, outcome_for: id, metadata: { ...r.metadata, outcome_for: id } }));
+  writeJson('summary-audit-export-second-first-row.json', again((t) => t.replace(`\n${r.chain_seq}\n`, `\n${r.chain_seq + 1}\n`).replace(r.prev_hash, ''), { chain_seq: r.chain_seq + 1, prev_hash: null }));
+}
+writeJson('summary-audit-export-legacy-status-class.json', page([{ ...legacyRow, status_class: '2xx' }, ...rows]));
 writeJson('summary-audit-export-no-such-row-id.json', reportedLater({ id: 'row-104' }));
 {
   // A row that is whole in itself in the place of another one.

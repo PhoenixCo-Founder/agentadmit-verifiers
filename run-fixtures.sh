@@ -236,6 +236,21 @@ expect 2 "summary: an error answer is no input"         $S fixtures/summary-ledg
 expect 1 "audit chain: an outcome column contradicts the hash" python3 verify_audit_chain.py fixtures/summary-audit-export-outcome-copy.json
 expect 0 "audit chain: summary export fixture"          python3 verify_audit_chain.py fixtures/summary-audit-export.json
 expect 0 "consent chain: summary ledger fixture"        python3 verify_consent_chain.py fixtures/summary-ledger.json
+B="--keys fixtures/signing-keys.json"
+expect 0 "receipt: bulk answer, one without a receipt"      node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk-partial.json $B
+says "conn_fixture0002: no receipt (ledger_write_failed)"   "receipt: the reason is told"
+expect 1 "receipt: bulk answer, an entry with neither"      node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk-no-receipt-field.json $B
+says "neither a receipt nor null"                           "receipt: the entry is named"
+expect 1 "receipt: a single and a bulk answer in one"       node verify-revocation-receipt.mjs fixtures/revocation-answer-mixed.json $B
+says "mixes the single form"                                "receipt: the mix is named"
+expect 1 "receipt: bulk answer, a connection it does not name" node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk-one-named.json $B --expect "$A2"
+says "conn_fixture0002 is not in connection_ids"            "receipt: that connection is named"
+expect 0 "receipt: every answer field, claim and row column changed, one at a time" node fixtures/sweep-revocation-receipt.mjs
+expect 2 "summary: a row id in upper case"                  $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-upper-case-id.json
+expect 1 "summary: a second first row after the head"       $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-second-first-row.json
+says "names no earlier row, yet its chain has one"          "summary: the row is named"
+expect 1 "summary: an older row with an HTTP class"         $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-legacy-status-class.json
+says "the status_class column speaks of an outcome"         "summary: the column is named"
 expect 0 "summary: every column and claim changed, one at a time" node fixtures/sweep-revocation-summary.mjs
 tail -4 /tmp/agentadmit-verifiers-out.txt
 expect 0 "summary: right files of 400 random histories pass" node fixtures/random-revocation-summary.mjs

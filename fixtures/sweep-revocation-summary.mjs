@@ -63,6 +63,21 @@ exported.rows.forEach((row, i) => {
     }
   }
 });
+// A row from before the chain has no hash, so most of its values cannot be
+// checked. Its form can, and that it neither reports nor claims a position.
+const older = json('summary-audit-export-legacy.json');
+for (const column of Object.keys(older.rows[0])) {
+  for (const v of others(older.rows[0][column], column)) {
+    const doc = structuredClone(older);
+    put(doc.rows[0], column, v);
+    const form = column !== 'metadata' ? v === REMOVED || !(v === null || typeof v === 'string') : v === REMOVED;
+    const seen = form || ['id', 'app_id', 'chain_seq', 'prev_hash', 'row_hash', 'chain_input', 'outcome_for', 'status_class'].includes(column)
+      || (column === 'outcome' && v !== 'unreported') || (column === 'status' && v === 'outcome_reported');
+    // Another id of the right form is another row, and nothing says which it was.
+    const otherId = column === 'id' && typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v);
+    jobs.push({ what: `row from before the chain, ${column} = ${show(v)}`, seen: seen && !otherId, doc });
+  }
+}
 // Not in any export: when the file was made and signed, the wording of its
 // limits, and the number of rows without a hash (printed as not checked).
 const UNSEEN = [/^made_at$/, /^iat$/, /^limits(\.|$)/, /^records\.unchained_rows$/];

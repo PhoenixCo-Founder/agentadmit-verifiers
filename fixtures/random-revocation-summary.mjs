@@ -5,7 +5,8 @@
  * cut short, a second environment, rows stored after the file was made), works
  * out the summary of each from the plain rows, and runs the verifier without an
  * export and with one. Then one in-flight or refused check is taken out of the
- * file, its counts made to fit, and the export must show it. The seeds are
+ * file, its counts made to fit, and the export must show it. An export filtered
+ * to the connection must pass too, and not as the whole one. The seeds are
  * fixed, so a failure can be run again.
  *
  *   node fixtures/random-revocation-summary.mjs [histories]
@@ -50,7 +51,7 @@ function chain(random, environment, length) {
   let tick = 100;
   let prev = null;
   for (let seq = 1; seq <= length; seq++) {
-    tick += 1 + Math.floor(random() * 40);
+    tick += random() < 0.25 ? 0 : 1 + Math.floor(random() * 40); // rows of the very same time too
     const open = rows.filter((r) => r.status === 'success' && !rows.some((o) => o.outcome_for === r.id));
     const source = random() < 0.4 && open.length ? pick(open) : null;
     const connection_id = source ? source.connection_id : random() < 0.75 ? MINE : 'conn_random0002';
@@ -75,7 +76,9 @@ function history(seed) {
   const upTo = (n) => Math.floor(random() * (n + 1));
   const every = chain(random, 'live', upTo(14));
   const made = every.slice(0, every.length - upTo(Math.min(3, every.length)));
-  const held = made.slice(random() < 0.4 ? upTo(made.length) : 0);
+  // Retention deletes by time, so rows of one time go together.
+  const cutAt = random() < 0.4 ? made[upTo(made.length)]?.tick ?? Infinity : 0;
+  const held = made.filter((r) => r.tick >= cutAt);
   const end = 140 + 21 * every.length;
   const revoked = 100 + upTo(end - 100);
   const database = random() < 0.6;
@@ -147,7 +150,15 @@ function history(seed) {
       if (!left && !none) short = null; // the lists would change shape too
     }
   }
-  return { claims, short, exported: { format_version: 2, app_id: APP, rows }, held: held.length };
+  return { claims, short, exported: { format_version: 2, app_id: APP, rows }, held: held.length, rowsHeld: held.map((r) => r.id) };
+}
+
+/** Only rows of the very same time as the first one given are gone, and the
+ * file does not say the chain is held from its first row: the one case the
+ * verifier cannot tell apart, and names in a note. */
+function sameTimeStart(all, given, ids) {
+  const missing = all.filter((r) => ids.includes(r.id) && !given.includes(r));
+  return missing.every((r) => r.timestamp === given.find((g) => ids.includes(g.id)).timestamp && r.chain_seq < given.find((g) => ids.includes(g.id)).chain_seq);
 }
 
 const total = Number(process.argv[2] ?? 400);
@@ -169,11 +180,18 @@ function run(name, claims, exported) {
 await Promise.all(Array.from({ length: Math.max(4, os.availableParallelism?.() ?? 4) }, async () => {
   while (next <= total) {
     const seed = next++;
-    const { claims, short, exported, held } = history(seed);
+    const { claims, short, exported, held, rowsHeld } = history(seed);
     const alone = await run(`${seed}-alone`, claims);
     if (alone.code !== 0) wrong.push(`seed ${seed}, no export: a right file fails\n${alone.out}`);
     const whole = await run(`${seed}-whole`, claims, exported);
     if (whole.code !== 0 || (held && !whole.out.includes('every count and listed row of the audit chain matched'))) wrong.push(`seed ${seed}, whole export: a right file fails\n${whole.out}`);
+    // Filtered to the connection: still right, and told as a part when a held row is gone.
+    const own = { ...exported, rows: exported.rows.filter((r) => r.connection_id === MINE) };
+    const gone = rowsHeld.some((id) => !own.rows.some((r) => r.id === id));
+    if (own.rows.some((r) => rowsHeld.includes(r.id))) {
+      const part = await run(`${seed}-own`, claims, own);
+      if (part.code !== 0 || (gone && !sameTimeStart(exported.rows, own.rows, rowsHeld) && part.out.includes('every count and listed row'))) wrong.push(`seed ${seed}, filtered export: a right file fails or a part passes as the whole\n${part.out}`);
+    }
     if (short) {
       const less = await run(`${seed}-short`, short, exported);
       if (less.code !== 1 || !less.out.includes('  - audit: ')) wrong.push(`seed ${seed}: a file one row short passes\n${less.out}`);
