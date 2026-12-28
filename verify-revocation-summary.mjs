@@ -779,9 +779,9 @@ function compareWithTrail() {
   // The hosted step and the kill switch are named by the row's actor.
   const by = { consent_page: 'user_at_consent_page', kill_switch: 'kill_switch' }[actor]
     ?? (['app_api_key', 'owner_dashboard'].includes(m.revoked_by) ? m.revoked_by : 'not_recorded');
-  // Rows written since the summary exists say it; an older one may not.
-  const cancelled = m.pending_exchange ?? null;
-  check(cancelled === null || cancelled === revoke.pending_exchange, `ledger: the hashed row says pending_exchange ${JSON.stringify(cancelled)}, the file says ${revoke.pending_exchange}`);
+  // Only the row of a grant cancelled before its exchange says true; every other revoke's row leaves it out.
+  const cancelled = m.pending_exchange === true;
+  check(cancelled === revoke.pending_exchange, `ledger: the hashed row ${cancelled ? 'says' : 'does not say'} pending_exchange true, the file says ${revoke.pending_exchange}`);
   check(by === revoke.revoked_by, `ledger: the hashed row says revoked by ${by}, the file says ${revoke.revoked_by}`);
 }
 

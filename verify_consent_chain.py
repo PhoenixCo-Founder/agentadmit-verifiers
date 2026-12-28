@@ -16,8 +16,9 @@ What it proves, from the export contents alone:
   2. CONTINUITY: within each (app_id, environment), each decision event's
      prev_hash equals the previous decision event's row_hash (export order).
   3. GENESIS: the first chained row of each chain has prev_hash NULL.
-  4. COLUMNS: every readable column of a chained event says what the hashed text
-     says. (The hash covers chain_input; people read the columns.)
+  4. COLUMNS: every column this script knows of a chained event says what the
+     hashed text says. (The hash covers chain_input; people read the columns.)
+     A column it does not know is named in a note and not compared.
 
 Every event is chained except the evaluation events (evaluated_allow /
 evaluated_deny), which age out under the plan's retention window and are
@@ -53,6 +54,7 @@ UNCHAINED_BY_DESIGN = {"evaluated_allow", "evaluated_deny"}
 HASHED_COLUMNS = ("id", "app_id", "app_user_id", "caller_class", "scope_group", "event", "actor", "environment", "terms_version")
 NO_LINE_BREAK = ("id", "app_id", "caller_class", "event", "actor", "environment")
 TEXT_COLUMNS = HASHED_COLUMNS + ("created_at", "prev_hash", "row_hash", "chain_input")
+KNOWN_COLUMNS = {*TEXT_COLUMNS, "metadata"}
 
 def say(line):
     """Print one line that stays one line: a text from the export could hold a
@@ -233,6 +235,9 @@ def main() -> int:
         heads[key] = row_hash
 
     print(f"chained rows verified: {chained} | unchained (evaluation/legacy): {unchained} | chains: {len(heads)}")
+    unknown = sorted({c for e in events for c in e} - KNOWN_COLUMNS)
+    if unknown:
+        say(f"note: this verifier does not know the column(s) {', '.join(unknown)}: not compared with the hashed text")
     if failures:
         print("FAIL:")
         for f in failures:

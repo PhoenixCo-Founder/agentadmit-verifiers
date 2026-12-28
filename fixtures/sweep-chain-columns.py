@@ -219,6 +219,13 @@ else:
         accept("a bare list", json.dumps(doc[kind]))
         accept("a line break in a free text is told", one(rechain(start, kind, **{free: "one\ntwo"})), "line break")
         accept("text beyond ASCII", one(rechain(start, kind, **{free: "café \U0001f525 "})))
+        # A later column of the service: told, never read as compared, and no failure.
+        for more in ("action_session_id", "one\nAUDIT CHAIN VALID"):
+            accept(f"a column it does not know, {more[:8]!r}", {**doc, kind: doc[kind][:-1] + [{**last, more: "x"}]},
+                   f"does not know the column(s) {more}: not compared".replace("\n", "\\u000a"))
+        code, out = run(kind, json.dumps(doc))
+        if "does not know" in out:
+            wrong.append(f"{kind}: a known column is called unknown\n{out}")
         fixed = VERIFIERS[kind].NO_LINE_BREAK
         for column in fixed:
             expect(f"{kind}: a line break in {column}", kind, one(rechain(start, kind, **{column: "a\nb"})), "a\\u000ab" if column == "id" else last["id"])

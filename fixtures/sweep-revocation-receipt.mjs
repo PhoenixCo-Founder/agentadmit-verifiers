@@ -67,10 +67,9 @@ each('single answer', single, (w, v) => beside(w) || (w === 'connection_id' && v
 each('bulk answer', bulk, beside, (doc) => ({ input: doc }));
 each('partial bulk answer', partial, beside, (doc) => ({ input: doc }));
 // Not on the row: when the revoke took effect by the connection's own record
-// (the row is stored after it), when the receipt was signed, and whether the
-// agent had already exchanged its token. Another number, time or yes/no there
-// has the right form; anything else must fail.
-const FREE = { revoked_at: (v) => typeof v === 'string' && /^2026-12-15T21:00:00\.00\dZ$/.test(v), iat: (v) => typeof v === 'number', pending_exchange: (v) => typeof v === 'boolean' };
+// (the row is stored after it), and when the receipt was signed. Another number
+// or time there has the right form; anything else must fail.
+const FREE = { revoked_at: (v) => typeof v === 'string' && /^2026-12-15T21:00:00\.00\dZ$/.test(v), iat: (v) => typeof v === 'number' };
 each('claim', claims, (w, v) => !!FREE[w]?.(v), (doc) => ({ input: sign(header, doc) }));
 // Written out by hand, not asked of the date parser the verifier uses.
 for (const [at, exists] of [['2026-02-30T12:00:10.000Z', false], ['2027-02-29T12:00:10.000Z', false], ['2026-04-31T12:00:10.000Z', false], ['2026-12-15T24:00:00.000Z', false], ['2026-12-15T21:60:00.000Z', false],

@@ -341,17 +341,22 @@ function ledger(name, file) {
 const receipt = { ...claimsOf("revocation-receipt-valid.jwt"), ledger_row_hash: ledger("pending-receipt-ledger", "revocation-ledger.json").row_hash };
 write("pending-receipt-said", "revocation-receipt-valid.jwt", { ...receipt, pending_exchange: true });
 write("pending-receipt-not-said", "revocation-receipt-valid.jwt", receipt);
+write("pending-receipt-made-up", "revocation-receipt-valid.jwt", { ...claimsOf("revocation-receipt-valid.jwt"), pending_exchange: true });
 const row_hash = ledger("pending-summary-ledger", "summary-ledger.json").row_hash;
 const cancelled = claimsOf("revocation-summary-cancelled.jwt"), used = claimsOf("revocation-summary-valid.jwt");
 for (const [name, c] of [["pending-summary-said", cancelled], ["pending-summary-not-said", used]]) {
   write(name, "revocation-summary-valid.jwt", { ...c, revoke: { ...c.revoke, trail_row: { ...used.revoke.trail_row, row_hash } } });
 }
+write("pending-summary-made-up", "revocation-summary-valid.jwt", { ...cancelled, revoke: { ...cancelled.revoke, trail_row: used.revoke.trail_row } });
 JS
 for f in receipt summary; do
   P="node verify-revocation-$f.mjs $tmpdir/pending-$f"; O="--public-key $tmpdir/pending.pem --ledger $tmpdir/pending-$f-ledger.json"
   expect 0 "$f: cancelled before its exchange, its row says so"   $P-said.jwt $O
   expect 1 "$f: its row says cancelled before the exchange, the file does not" $P-not-said.jwt $O
   says "the hashed row says pending_exchange true" "$f: the difference is named"
+  L=fixtures/revocation-ledger.json; [ $f = summary ] && L=fixtures/summary-ledger.json
+  expect 1 "$f: it says cancelled before the exchange, its row does not" $P-made-up.jwt --public-key $tmpdir/pending.pem --ledger $L
+  says "the hashed row does not say pending_exchange true" "$f: the difference is named"
 done
 # A row after the chain head whose metadata holds numbers; the copy beside the hashed text is edited as text.
 node - "$tmpdir" <<'JS'
