@@ -384,6 +384,11 @@ for f in decimal whole near true; do
 done
 expect 2 "audit chain: a name given twice"                 python3 verify_audit_chain.py "$tmpdir/numbers-twice.json"
 expect 2 "summary: a name given twice"                     $S fixtures/revocation-summary-valid.jwt $K --audit "$tmpdir/numbers-twice.json"
+# A number of 200,002 digits, zeros inside: read in a moment, not in minutes.
+node -e 'const fs = require("fs"), t = fs.readFileSync("fixtures/summary-audit-export.json", "utf8"); fs.writeFileSync(process.argv[1], t.replace("{", `{"more": 1${"0".repeat(200000)}1,`))' "$tmpdir/long-number.json"
+started=$SECONDS
+expect 0 "summary: a very long number beside the rows"     $S fixtures/revocation-summary-valid.jwt $K --audit "$tmpdir/long-number.json"
+expect 0 "summary: it is read within 5 seconds"            test $((SECONDS - started)) -le 5
 echo '{"error":{"toString":null}}' > "$tmpdir/error-object.json"
 expect 2 "summary: an error answer that is no text"        $S "$tmpdir/error-object.json" $K
 says "no revocation_summary in the input" "summary: it is told in one line"

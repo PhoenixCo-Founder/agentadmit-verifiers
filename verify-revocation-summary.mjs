@@ -418,7 +418,9 @@ const EXACT = crypto.randomUUID();
 function decimal(text) {
   const [, sign, whole, fraction = '', exponent = '0'] = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
   const digits = (whole + fraction).replace(/^0+/, '');
-  const short = digits.replace(/0+$/, '');
+  let end = digits.length;
+  while (digits[end - 1] === '0') end--; // a regular expression would start again at every zero
+  const short = digits.slice(0, end);
   return short === '' ? '0' : `${sign}${short}e${BigInt(exponent) - BigInt(fraction.length) + BigInt(digits.length - short.length)}`;
 }
 /** JSON.parse that loses nothing; throws on a name given twice in one object. */

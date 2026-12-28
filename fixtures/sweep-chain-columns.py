@@ -139,8 +139,8 @@ def sweep(name, doc, kind, step=1):
     global passed
     code, out = run(kind, json.dumps(doc))
     if code != 0:
-        wrong.append(f"{name} unchanged: {code}\n{out[:2000]}")
-        return
+        wrong.append(f"{name}, unchanged but written again by this script: {code}\n{out[:2000]}")
+        return 0
     for i in range(0, len(doc[kind]), step):
         row = doc[kind][i]
         for column in row:
@@ -160,6 +160,7 @@ def sweep(name, doc, kind, step=1):
                 else:
                     label = changed.get("id") if isinstance(changed.get("id"), str) else row["id"]
                     expect(what, kind, {**doc, kind: rows}, label.replace("\n", "\\u000a"))
+    return len(range(0, len(doc[kind]), step))
 
 
 def fixture(name):
@@ -196,8 +197,8 @@ if args:
         own = json.loads(text)
         own = own if isinstance(own, dict) else {kind: own}
         step = max(1, len(own[kind]) // 25)
-        sweep(os.path.basename(path), own, kind, step)
-        print(f"{os.path.basename(path)}: {len(range(0, len(own[kind]), step))} of {len(own[kind])} entries changed")
+        done = sweep(os.path.basename(path), own, kind, step)
+        print(f"{os.path.basename(path)}: {done} of {len(own[kind])} entries changed")
 else:
     for name in ("audit-export-valid.json", "audit-export-anchored.json", "summary-audit-export-both-environments.json", "summary-audit-export-legacy.json"):
         sweep(name, fixture(name), "rows")
