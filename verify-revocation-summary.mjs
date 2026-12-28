@@ -395,8 +395,7 @@ function hashedRow(row) {
   if (!row.chain_input.startsWith(start)) return 'an exported column differs from the hashed text';
   // The same text could be cut into other columns at a line break. What the
   // service writes itself holds none, which fixes the status from the end.
-  const broken = ['id', 'app_id', 'connection_id', 'status', 'jti', 'granted_event_id', 'environment', ...(ALLOWED.includes(row.status) ? ['scope_used'] : [])]
-    .find((c) => row[c]?.includes('\n'));
+  const broken = ['id', 'app_id', 'connection_id', 'status', 'jti', 'granted_event_id', 'environment'].find((c) => row[c]?.includes('\n'));
   if (broken) return `the ${broken} column holds a line break, so the columns cannot be told apart in the hashed text`;
   // JSON text and the two fields after it hold no newline.
   const rest = row.chain_input.slice(start.length).split('\n');
@@ -493,6 +492,8 @@ function compareWithExport() {
   }
   if (older) notes.push(`audit: the export holds ${older} rows of this connection from before ${records.held_from ?? 'the file was made'}; the file says they were no longer held, and they are not counted here`);
 
+  const cut = held.filter((h) => ALLOWED.includes(h.status) && h.scope?.includes('\n')).length;
+  if (cut) notes.push(`audit: ${cut} allowed checks have a scope with a line break; the hash cannot say where such a scope ends`);
   if (unclear) notes.push(`audit: ${unclear} rows filed under another connection, or none, hold this connection's id on a line of its own in their hashed text (a line break in a user id or a free text allows that). The hash cannot say which column it belongs to; they are not counted here`);
 
   // Is a row that is missing from BOTH the export and the file visible? Only
