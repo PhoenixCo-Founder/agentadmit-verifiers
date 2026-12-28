@@ -165,12 +165,16 @@ if (key) {
 const isStr = (v) => typeof v === 'string' && v !== '';
 const isCount = (v) => Number.isInteger(v) && v >= 0;
 const isHash = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
-const isMicros = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(v);
-/** UTC with microseconds, so that times compare as text; null = not a UTC time. */
+/** UTC with microseconds, so that times compare as text; null = not a UTC time.
+ * A day or an hour that does not exist is no time (February 30 would parse as
+ * March 2, so the parsed time must read the same again). */
 function micros(v) {
-  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z$/.exec(v ?? '');
-  return m ? `${m[1]}.${(m[2] ?? '').padEnd(6, '0')}Z` : null;
+  const m = typeof v === 'string' && /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z$/.exec(v);
+  if (!m) return null;
+  const parsed = new Date(`${m[1]}Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(m[1]) ? `${m[1]}.${(m[2] ?? '').padEnd(6, '0')}Z` : null;
 }
+const isMicros = (v) => micros(v) !== null && micros(v) === v;
 const isRef = (r) => !!r && isStr(r.row_id) && isCount(r.chain_seq) && isHash(r.row_hash) && isMicros(r.at);
 const isOutcome = (o) => o === null || (!!o && OUTCOMES.includes(o.reported) && isMicros(o.reported_at) && isStr(o.row_id) && isCount(o.chain_seq) && isHash(o.row_hash));
 const isEntry = (r) => isRef(r) && (r.scope === null || isStr(r.scope)) && isOutcome(r.outcome);
@@ -323,6 +327,30 @@ if (records.chain_head) {
   const role = (byRow.get(row_id) ?? bySeq.get(chain_seq))?.role;
   if (role) claimRow({ row_id, chain_seq, row_hash }, role);
 }
+// Every row has a position of its own (they start at 1). The rows the file only
+// counts must find free ones: refusals between the first and last of their
+// reason, unlisted checks from before the revoke ahead of before.last, and all
+// the rest somewhere up to the chain head. Ranges can overlap, so every stretch
+// from one range's start to another's end is looked at, not each range alone.
+{
+  const taken = [...new Set([...bySeq.keys(), ...(headSeq > 0 ? [headSeq] : [])])];
+  const ranges = [...refused.by_reason, ...refusedUnknown.by_reason]
+    .map((g) => ({ from: g.first.chain_seq + 1, to: g.last.chain_seq - 1, rows: g.count - 2 }));
+  if (before.last) {
+    const namedBefore = [...named.values()].filter((r) => placeOf(r.at) === 'before').length;
+    ranges.push({ from: 1, to: before.last.chain_seq - 1, rows: before.count - namedBefore });
+  }
+  const placed = ranges.reduce((n, g) => n + Math.max(0, g.rows), 0);
+  ranges.push({ from: 1, to: headSeq, rows: claimed + reported + records.reports_without_check - byRow.size - placed });
+  const open = ranges.filter((g) => g.rows > 0);
+  for (const from of new Set(open.map((g) => g.from))) {
+    for (const to of new Set(open.map((g) => g.to))) {
+      const inside = open.filter((g) => g.from >= from && g.to <= to).reduce((n, g) => n + g.rows, 0);
+      const free = Math.max(0, to - from + 1 - taken.filter((seq) => seq >= from && seq <= to).length);
+      check(inside <= free, `the counts need ${inside} more rows between positions ${from} and ${to}, where ${free} are free`);
+    }
+  }
+}
 for (const [name, g] of [['before.reported_after_revoke', before.reported_after_revoke], ['before.unresolved', before.unresolved], ['order_not_known', unknown], ['at_or_after', late]]) {
   if (g.listed < g.count && g !== before.unresolved) notes.push(`${name} lists ${g.listed} of ${g.count} rows; the audit export holds the rest`);
   else if (g.listed < g.count) notes.push(`${name} lists ${g.listed} of ${g.count} rows${g.not_listed_because ? ' (the app reported no outcome for any check)' : '; the audit export holds the rest'}`);
@@ -330,16 +358,24 @@ for (const [name, g] of [['before.reported_after_revoke', before.reported_after_
 
 // ---- the export agrees with the file ----
 
+/** The columns of a row in export format 2 that hold a text or null. All are
+ * there in every row, null ones too. */
+const TEXT_COLUMNS = ['app_user_id', 'connection_id', 'scope_used', 'endpoint', 'method', 'agent_label', 'purpose', 'user_intent', 'status', 'jti',
+  'granted_event_id', 'environment', 'timestamp', 'prev_hash', 'row_hash', 'chain_input', 'outcome', 'outcome_for', 'status_class'];
+function wrongColumn(row) {
+  const name = TEXT_COLUMNS.find((c) => row[c] !== null && typeof row[c] !== 'string') ?? (row.metadata === undefined ? 'metadata' : null);
+  return name && `the ${name} column is ${row[name] === undefined ? 'missing' : 'neither text nor null'}`;
+}
+
 /** The exported column that contradicts the hashed text it is a copy of, or
  * null. The hashed text decides every count; a copy that says something else
- * makes the export contradict itself. A report without its three copies is
- * incomplete; elsewhere a column the export lacks is no copy. */
+ * makes the export contradict itself. */
 function wrongCopy(row, metadata, at) {
-  if (row.timestamp !== undefined && micros(isStr(row.timestamp) && row.timestamp.replace(/\+00(:?00)?$/, 'Z').replace(' ', 'T')) !== at) return 'timestamp';
-  if (row.metadata !== undefined && !isDeepStrictEqual(row.metadata, metadata)) return 'metadata';
+  if (micros(isStr(row.timestamp) && row.timestamp.replace(/\+00(:?00)?$/, 'Z').replace(' ', 'T')) !== at) return 'timestamp';
+  if (!isDeepStrictEqual(row.metadata, metadata)) return 'metadata';
   const report = row.status === 'outcome_reported';
   for (const name of ['outcome', 'outcome_for', 'status_class']) {
-    let [shown, hashed] = [row[name] ?? null, metadata?.[name] ?? null];
+    let [shown, hashed] = [row[name], metadata?.[name] ?? null];
     // The service stores the reported row id as a UUID, the hashed text as the app spelled it.
     if (name === 'outcome_for' && isStr(shown) && isStr(hashed)) [shown, hashed] = [shown.toLowerCase(), hashed.toLowerCase()];
     if (report ? shown !== hashed : shown !== null && !(name === 'outcome' && shown === 'unreported')) return name;
@@ -351,12 +387,17 @@ function wrongCopy(row, metadata, at) {
  * Free text (user id, label, purpose, intent) may hold a newline, so the
  * fields are not split: the exported columns must rebuild the text exactly. */
 function hashedRow(row) {
-  if (typeof row.chain_input !== 'string') return 'no chain_input';
+  if (row.chain_input === null) return 'no chain_input';
   if (sha256hex(row.chain_input) !== row.row_hash) return 'SHA-256(chain_input) is not its row_hash (row altered)';
   const columns = ['v1', row.id, row.chain_seq, row.app_id, row.app_user_id, row.connection_id, row.scope_used, row.endpoint, row.method,
     row.agent_label, row.purpose, row.user_intent, row.status, row.jti, row.granted_event_id, row.environment ?? 'unknown'];
   const start = `${columns.map((c) => c ?? '').join('\n')}\n`;
   if (!row.chain_input.startsWith(start)) return 'an exported column differs from the hashed text';
+  // The same text could be cut into other columns at a line break. What the
+  // service writes itself holds none, which fixes the status from the end.
+  const broken = ['id', 'app_id', 'connection_id', 'status', 'jti', 'granted_event_id', 'environment', ...(ALLOWED.includes(row.status) ? ['scope_used'] : [])]
+    .find((c) => row[c]?.includes('\n'));
+  if (broken) return `the ${broken} column holds a line break, so the columns cannot be told apart in the hashed text`;
   // JSON text and the two fields after it hold no newline.
   const rest = row.chain_input.slice(start.length).split('\n');
   if (rest.length !== 3 || !isMicros(rest[1]) || rest[2] !== (row.prev_hash ?? '')) return 'the hashed text does not end in metadata, time and previous hash';
@@ -371,6 +412,7 @@ function hashedRow(row) {
 function compareWithExport() {
   const all = new Map();
   const legacy = new Set();
+  const read = new Map();
   let named = true;
   for (const file of opts['--audit']) {
     const doc = readJson(file, '--audit');
@@ -387,6 +429,11 @@ function compareWithExport() {
       if (!check(r.app_id === claims.app_id, `audit: ${file} holds a row of app ${r.app_id}, the summary names app ${claims.app_id}`)) return null;
     }
     for (const r of rows) {
+      // Every row is read before any is left out, so that no column can move a
+      // row out of the comparison: not its environment, connection or position.
+      const column = wrongColumn(r);
+      const h = r.chain_seq === null || column ? column : hashedRow(r);
+      if (typeof h === 'string') fails.push(`audit: row ${r.id}: ${h}`);
       // Older than the chain means no chain field at all, and no outcome report: those came later.
       const isReport = r.status === 'outcome_reported' || OUTCOMES.includes(r.outcome) || (r.outcome_for ?? r.metadata?.outcome_for ?? null) !== null;
       if (r.chain_seq === null && (isReport || [r.prev_hash, r.row_hash, r.chain_input].some((v) => (v ?? null) !== null))) {
@@ -397,6 +444,7 @@ function compareWithExport() {
       if (r.chain_seq === null || (r.environment ?? 'unknown') !== claims.environment) continue;
       if (all.has(r.id) && !isDeepStrictEqual(all.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
       all.set(r.id, r);
+      read.set(r.id, h);
     }
   }
   if (records.unchained_rows || legacy.size) {
@@ -426,18 +474,26 @@ function compareWithExport() {
 
   const held = [];
   let older = 0;
-  const hashed = chain.map(hashedRow);
+  const hashed = chain.map((r) => read.get(r.id));
+  let unclear = 0;
   for (const [i, r] of chain.entries()) {
     // Every row counts here, not only this connection's: a row moved to
     // another connection in the export would otherwise go missing unseen.
     const h = hashed[i];
-    if (typeof h === 'string') fails.push(`audit: row ${r.id}: ${h}`);
-    else if (r.connection_id !== claims.connection_id) continue;
+    if (typeof h === 'string') continue; // reported above
+    if (r.connection_id !== claims.connection_id) {
+      // A user id or a free text may hold a line break, and then the same text
+      // also reads with this connection's id in the connection column.
+      if (r.chain_input.includes(`\n${claims.connection_id}\n`)) unclear++;
+      continue;
+    }
     // Deleted by retention before the file was made, or so the file says.
-    else if (records.held_from === null || h.ref.at < records.held_from) older++;
+    if (records.held_from === null || h.ref.at < records.held_from) older++;
     else held.push(h);
   }
   if (older) notes.push(`audit: the export holds ${older} rows of this connection from before ${records.held_from ?? 'the file was made'}; the file says they were no longer held, and they are not counted here`);
+
+  if (unclear) notes.push(`audit: ${unclear} rows filed under another connection, or none, hold this connection's id on a line of its own in their hashed text (a line break in a user id or a free text allows that). The hash cannot say which column it belongs to; they are not counted here`);
 
   // Is a row that is missing from BOTH the export and the file visible? Only
   // when the export runs unbroken from the oldest row held to the head.
@@ -526,6 +582,7 @@ function compareWithExport() {
   if (records.held_from === null && headSeq >= 0) {
     return `no count was confirmed: the file says no row was held any more when it was made, and the audit export given still holds ${chain.length} up to its chain head`;
   }
+  if (whole && unclear) return `counts and listed rows of the audit chain matched in the audit export, ${unclear} rows of unclear connection left out (see the note)`;
   return whole ? 'every count and listed row of the audit chain matched in the audit export' : 'counts and listed rows of the audit chain matched in the audit export given, which is not the whole stretch';
 }
 

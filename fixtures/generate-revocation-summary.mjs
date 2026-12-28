@@ -31,6 +31,13 @@
  *   summary-audit-export-self-report.json  a report that names itself, hashed      FAIL (row)
  *   summary-audit-export-report-elsewhere.json  a second report for a check, under another connection  FAIL (names both)
  *   revocation-summary-older-refusal.jwt  signed, a refusal older than the oldest row held  FAIL without --audit
+ *   revocation-summary-overlapping-refusals.jwt  signed, two reasons that need one position  FAIL without --audit
+ *   revocation-summary-crowded-before.jwt  signed, more unlisted checks than positions before the last one  FAIL without --audit
+ *   revocation-summary-no-such-day.jwt  signed, revoked on February 30            FAIL (form)
+ *   summary-audit-export-other-environment.json  the environment column of an in-flight check changed  FAIL (row), also for the file that leaves it out
+ *   summary-audit-export-array-column.json  its connection id as a list of one    FAIL (row), also for the file that leaves it out
+ *   summary-audit-export-shifted-columns.json  the same hashed text cut into other columns  PASS for the file that leaves it out, with a note, never "every count"
+ *   summary-audit-export-both-environments.json  a test chain beside the live one  PASS
  *   summary-audit-export-newer.json    an export of a later format_version         PASS, with a warning
  *   revocation-summary-listed-twice.jwt  signed, one check listed at two positions FAIL without --audit
  *   summary-audit-export-filtered.json this connection's rows only                 PASS, with a note
@@ -97,7 +104,7 @@ const flight2 = row(10.02, 'success', 'notes:write');
 const slowReport = row(10.4, 'outcome_reported', 'notes:write', { reports: slow, outcome: 'executed', upper: true });
 const flightReport = row(10.5, 'outcome_reported', 'notes:write', { reports: flight1, outcome: 'failed' });
 const refused1 = row(11, 'token_revoked', 'notes:write');
-row(12, 'token_revoked', 'notes:write');
+const refused2 = row(12, 'token_revoked', 'notes:write');
 const refused3 = row(13, 'token_revoked', 'notes:write');
 const head = row(14, 'success', 'notes:write', { conn: 'conn_fixture0002' });
 row(20, 'token_revoked', 'notes:write'); // stored after the file was made
@@ -128,6 +135,31 @@ const retold = (name, target, connection_id = CONN) => {
 retold('summary-audit-export-two-reports.json', done);
 retold('summary-audit-export-self-report.json', slowReport);
 retold('summary-audit-export-report-elsewhere.json', done, 'conn_fixture0002');
+const flight2As = (columns) => rows.map((r) => (r === flight2 ? { ...r, ...columns } : r));
+writeJson('summary-audit-export-other-environment.json', page(flight2As({ environment: 'test' })));
+writeJson('summary-audit-export-array-column.json', page(flight2As({ connection_id: [CONN] })));
+{
+  // A user id with a line break: "user_fixture\nconn_fixture0001" and no
+  // connection line of its own reads the same as the row of the connection.
+  // The other free text gives up the line break the user id takes.
+  const [first, ...more] = flight2.user_intent.split('\n');
+  writeJson('summary-audit-export-shifted-columns.json', page(flight2As({
+    app_user_id: `${flight2.app_user_id}\n${CONN}`, connection_id: flight2.scope_used, scope_used: flight2.endpoint, endpoint: flight2.method,
+    method: flight2.agent_label, agent_label: flight2.purpose, purpose: first, user_intent: more.join('\n'),
+  })));
+}
+{
+  // The same first rows on the app's test chain: a chain of its own.
+  let prev = null;
+  const testRows = rows.slice(5, 6).map((r, i) => {
+    const id = r.id.replace('3000abcd', '3000beef');
+    const chain_input = [...r.chain_input.replace(r.id, id).replace(`\n${r.chain_seq}\n`, `\n${i + 1}\n`).replace('\nlive\n', '\ntest\n').split('\n').slice(0, -1), prev ?? ''].join('\n');
+    const t = { ...r, id, chain_seq: i + 1, environment: 'test', prev_hash: prev, chain_input, row_hash: sha256hex(chain_input) };
+    prev = t.row_hash;
+    return t;
+  });
+  writeJson('summary-audit-export-both-environments.json', page([...testRows, ...rows]));
+}
 writeJson('summary-audit-export-newer.json', { ...page(rows), format_version: 3 });
 
 // ---- the consent trail row of the revoke ----
@@ -197,6 +229,13 @@ writeText('revocation-summary-older-refusal.jwt', sign(edit((c) => {
   c.allowed.at_or_after = list([], { unresolved: 0 });
 })));
 writeText('revocation-summary-crowded-refusals.jwt', sign(edit((c) => { c.refused_after.count = 4; c.refused_after.by_reason[0].count = 4; })));
+writeText('revocation-summary-overlapping-refusals.jwt', sign(edit((c) => {
+  const middle = ref(refused2);
+  c.refused_after.count = 4;
+  c.refused_after.by_reason.push({ reason: 'token_expired', count: 1, first: middle, last: middle });
+})));
+writeText('revocation-summary-crowded-before.jwt', sign(edit((c) => { c.allowed.before.count += 9; c.allowed.before.unresolved.named_no_scope += 9; c.allowed.before.last.chain_seq = 9; c.allowed.before.unresolved.rows = [c.allowed.before.last]; c.allowed.before.unresolved.listed = 1; c.allowed.before.reported_after_revoke.rows = []; c.allowed.before.reported_after_revoke.listed = 0; })));
+writeText('revocation-summary-no-such-day.jwt', sign(edit((c) => { c.revoke.revoked_at = '2026-02-30T12:00:10.000Z'; })));
 // One check at two positions, every count still adding up.
 writeText('revocation-summary-listed-twice.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[1].row_id = flight1.id; })));
 // The same revoke, its time from an application clock running behind: rows

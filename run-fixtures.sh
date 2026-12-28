@@ -115,7 +115,7 @@ says "an exported column differs from the hashed text"  "summary: the moved row 
 expect 1 "summary: an outcome column contradicts the hash"  $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-outcome-copy.json
 says "the exported outcome differs from the hashed text"    "summary: the column is named"
 expect 1 "summary: a report without its outcome column"    $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-no-outcome-column.json
-says "the exported outcome differs from the hashed text"    "summary: the missing column is named"
+says "the outcome column is missing"                        "summary: the missing column is named"
 expect 1 "audit chain: a report without its outcome column" python3 verify_audit_chain.py fixtures/summary-audit-export-no-outcome-column.json
 expect 0 "summary: rows deleted, an older export given"     $S fixtures/revocation-summary-all-pruned.jwt $K $A
 says "no count was confirmed"                               "summary: an older export confirms nothing"
@@ -143,6 +143,24 @@ expect 1 "summary: a refusal older than the rows held"      $S fixtures/revocati
 says "is older than the oldest row the file says is held"   "summary: the older refusal is named"
 expect 1 "summary: more refusals than positions"            $S fixtures/revocation-summary-crowded-refusals.jwt $K
 says "4 rows do not fit between positions 114 and 116"      "summary: the crowded count is named"
+expect 1 "summary: two reasons that need one position"      $S fixtures/revocation-summary-overlapping-refusals.jwt $K
+says "need 1 more rows between positions 115 and 115, where 0 are free" "summary: the overlap is named"
+expect 1 "summary: more unlisted checks than positions"     $S fixtures/revocation-summary-crowded-before.jwt $K
+says "more rows between positions 1 and 8, where 8 are free" "summary: the crowded stretch is named"
+expect 1 "summary: revoked on a day that does not exist"    $S fixtures/revocation-summary-no-such-day.jwt $K
+says "claim revoke is not in the v1 form"                   "summary: the impossible time is named"
+for f in revocation-summary-valid revocation-summary-fewer-in-flight; do
+  expect 1 "summary: an environment column changed ($f)"    $S fixtures/$f.jwt $K --audit fixtures/summary-audit-export-other-environment.json
+  says "an exported column differs from the hashed text"    "summary: the row is named"
+  expect 1 "summary: a connection id as a list ($f)"        $S fixtures/$f.jwt $K --audit fixtures/summary-audit-export-array-column.json
+  says "the connection_id column is neither text nor null"  "summary: the column is named"
+done
+expect 1 "summary: columns cut elsewhere in the same text"  $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-shifted-columns.json
+expect 0 "summary: the same, a file that leaves the row out" $S fixtures/revocation-summary-fewer-in-flight.jwt $K --audit fixtures/summary-audit-export-shifted-columns.json
+says "1 rows of unclear connection left out"                "summary: the unclear row is told"
+lacks "every count and listed row"                          "summary: no whole match is claimed"
+expect 0 "summary: an export of both environments"          $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-both-environments.json
+says "every count and listed row of the audit chain matched in the audit export" "summary: the test chain is left out"
 expect 0 "summary: an export of a later format"             $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-newer.json
 says "format_version 3 is newer than this verifier supports" "summary: the later format is named"
 expect 1 "summary: one check listed at two positions"       $S fixtures/revocation-summary-listed-twice.jwt $K
@@ -157,4 +175,6 @@ expect 2 "summary: an error answer is no input"         $S fixtures/summary-ledg
 expect 1 "audit chain: an outcome column contradicts the hash" python3 verify_audit_chain.py fixtures/summary-audit-export-outcome-copy.json
 expect 0 "audit chain: summary export fixture"          python3 verify_audit_chain.py fixtures/summary-audit-export.json
 expect 0 "consent chain: summary ledger fixture"        python3 verify_consent_chain.py fixtures/summary-ledger.json
+expect 0 "summary: every column and claim changed, one at a time" node fixtures/sweep-revocation-summary.mjs
+tail -4 /tmp/agentadmit-verifiers-out.txt
 exit $fail
