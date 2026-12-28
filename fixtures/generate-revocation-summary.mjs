@@ -50,6 +50,8 @@
  *   revocation-summary-crowded-report.jwt  signed, the check left out has a report, and one position is left for both  FAIL without --audit
  *   summary-audit-export-one-id-twice.json  a row from before the chain under the id of a chained one  FAIL (row)
  *   summary-audit-export-report-on-old-refusal.json  a late report on a refusal from before the chain  FAIL (row)
+ *   summary-audit-export-head-id-elsewhere.json  only a row from before the chain, under the chain head's id  FAIL (names both), for the all-pruned file
+ *   summary-audit-export-hidden-report.json  a late row whose hashed metadata is a report, its status another  FAIL (row)
  *   revocation-summary-crowded-list.jwt  signed, a list that leaves out a check with no position left after its last row  FAIL without --audit
  *   summary-audit-export-newer.json    an export of a later format_version         PASS, with a warning
  *   revocation-summary-listed-twice.jwt  signed, one check listed at two positions FAIL without --audit
@@ -198,6 +200,14 @@ writeJson('summary-audit-export-one-id-twice.json', page([{ ...legacyRow, id: do
   const refusal = { ...legacyRow, status: 'scope_denied' };
   const late = reportedLater(refusal);
   writeJson('summary-audit-export-report-on-old-refusal.json', page([refusal, ...late.rows]));
+}
+writeJson('summary-audit-export-head-id-elsewhere.json', page([{ ...legacyRow, id: head.id }]));
+{
+  const late = reportedLater(openOld);
+  const r = late.rows.at(-1);
+  const chain_input = r.chain_input.replace('\noutcome_reported\n', '\nbrand_new\n');
+  late.rows[late.rows.length - 1] = { ...r, status: 'brand_new', outcome: null, outcome_for: null, status_class: null, chain_input, row_hash: sha256hex(chain_input) };
+  writeJson('summary-audit-export-hidden-report.json', late);
 }
 writeJson('summary-audit-export-format-1.json', { ...page(rows.map(({ outcome: _o, outcome_for: _f, status_class: _s, ...r }) => r)), format_version: 1 });
 writeJson('summary-audit-export-newer.json', { ...page(rows), format_version: 3 });

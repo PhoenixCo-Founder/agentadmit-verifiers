@@ -198,6 +198,20 @@ expect 2 "receipt: --expect twice, the other order"         node verify-revocati
 expect 2 "receipt: an argument it does not know"            node verify-revocation-receipt.mjs $R "--expect=$A1"
 expect 1 "receipt: bulk answer, one receipt under two connections" node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk-mislabelled.json --keys fixtures/signing-keys.json
 says "the answer names connection conn_fixture0002, the signed receipt names conn_fixture0001" "receipt: both are named"
+expect 1 "summary: the chain head's id on another row"      $S fixtures/revocation-summary-all-pruned.jwt $K --audit fixtures/summary-audit-export-head-id-elsewhere.json
+says "the file's chain head is row"                         "summary: both rows are named"
+expect 1 "summary: a late report under another status"      $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-hidden-report.json
+says "its metadata reports an outcome"                      "summary: the hidden report is named"
+expect 1 "audit chain: a late report under another status"  python3 verify_audit_chain.py fixtures/summary-audit-export-hidden-report.json
+W="--keys fixtures/summary-signing-keys-wrong-key.json"; P="--public-key fixtures/summary-public-key.pem"
+expect 2 "summary: two sources for the key"                 $S fixtures/revocation-summary-valid.jwt $P $W
+expect 2 "summary: two sources, the other order"            $S fixtures/revocation-summary-valid.jwt $W $P
+W="--keys fixtures/signing-keys-wrong-key.json"; P="--public-key fixtures/revocation-public-key.pem"
+expect 2 "receipt: two sources for the key"                 node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt $P $W
+expect 2 "receipt: two sources, the other order"            node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt $W $P
+expect 2 "receipt: --expect that is not JSON"               node verify-revocation-receipt.mjs $R --expect '{x'
+expect 1 "receipt: bulk answer, one entry twice"            node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk-doubled.json --keys fixtures/signing-keys.json
+says "none for conn_fixture0002"                            "receipt: the missing one is named"
 expect 2 "receipt: --ledger without a value"                node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --ledger
 expect 2 "receipt: an empty --expect"                       node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --expect ""
 expect 2 "receipt: --expect false"                          node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --expect false

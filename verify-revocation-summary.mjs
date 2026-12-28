@@ -76,7 +76,7 @@ for (let args = process.argv.slice(2), i = 0; i < args.length; i++) {
   } else if (a.startsWith('--') || src !== null) unusable(`unexpected argument ${a}\n${usage}`);
   else src = a;
 }
-if (!src || (!opts['--public-key'] && !opts['--keys'])) unusable(usage);
+if (!src || !opts['--public-key'] === !opts['--keys']) unusable(usage); // one source for the key, not two
 function readJson(file, what) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return unusable(`${what}: ${file} is not readable JSON (${e.message})`); }
 }
@@ -374,8 +374,8 @@ if (fails.length) finish(claims);
   }
 }
 for (const [name, g] of [['before.reported_after_revoke', before.reported_after_revoke], ['before.unresolved', before.unresolved], ['order_not_known', unknown], ['at_or_after', late]]) {
-  if (g.listed < g.count && g !== before.unresolved) notes.push(`${name} lists ${g.listed} of ${g.count} rows; the audit export holds the rest`);
-  else if (g.listed < g.count) notes.push(`${name} lists ${g.listed} of ${g.count} rows${g.not_listed_because ? ' (the app reported no outcome for any check)' : '; the audit export holds the rest'}`);
+  if (g.listed < g.count && g !== before.unresolved) notes.push(`${name} lists ${g.listed} of ${g.count} rows; an audit export taken at the same time shows the rest`);
+  else if (g.listed < g.count) notes.push(`${name} lists ${g.listed} of ${g.count} rows${g.not_listed_because ? ' (the app reported no outcome for any check)' : '; an audit export taken at the same time shows the rest'}`);
 }
 
 // ---- the export agrees with the file ----
@@ -426,6 +426,7 @@ function hashedRow(row) {
   try { metadata = rest[0] === '' ? null : JSON.parse(rest[0]); } catch { return 'the hashed metadata is not JSON'; }
   if (row.status === 'outcome_reported' && !(OUTCOMES.includes(metadata?.outcome) && isUuid(metadata.outcome_for)
     && (metadata.status_class ?? null) === (/^[1-5]xx$/.exec(metadata.status_class ?? '')?.[0] ?? null))) return 'an outcome report whose outcome, row id or HTTP class is none the service writes';
+  if (row.status !== 'outcome_reported' && (metadata?.outcome_for ?? null) !== null) return 'its metadata reports an outcome, its status is not outcome_reported';
   const copy = wrongCopy(row, metadata, rest[1]);
   if (copy) return `the exported ${copy} differs from the hashed text`;
   return { ref: { row_id: row.id, chain_seq: Number(row.chain_seq), row_hash: row.row_hash, at: rest[1] }, status: row.status, scope: row.scope_used || null, metadata };
@@ -507,7 +508,7 @@ function compareWithExport() {
   }
   // The head is looked up by its id and by its position: another row there contradicts the file.
   const head = all.get(records.chain_head?.row_id);
-  for (const r of [head, chained.find((x) => x.chain_seq === headSeq)]) {
+  for (const r of [given.get(records.chain_head?.row_id), chained.find((x) => x.chain_seq === headSeq)]) {
     if (r) check(r.id === records.chain_head.row_id && r.row_hash === records.chain_head.row_hash && r.chain_seq === headSeq, `audit: the file's chain head is row ${records.chain_head.row_id} at position ${headSeq}; the export has row ${r.id} at position ${r.chain_seq}${r.id === records.chain_head.row_id && r.chain_seq === headSeq ? ' with another hash' : ''}`);
   }
   const chain = chained.filter((r) => r.chain_seq <= headSeq);

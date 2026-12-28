@@ -63,8 +63,9 @@ for (let i = 0; i < args.length; i++) {
   else src = a;
 }
 const opt = (name) => opts[name] ?? null;
-if (!src || (!opt('--public-key') && !opt('--keys'))) unusable(usage);
-const expected = opt('--expect') ? JSON.parse(opt('--expect')) : null;
+if (!src || !opt('--public-key') === !opt('--keys')) unusable(usage); // one source for the key, not two
+let expected = null;
+try { if (opt('--expect')) expected = JSON.parse(opt('--expect')); } catch { unusable('--expect is not JSON'); }
 if (opt('--expect') && (!expected || typeof expected !== 'object' || Array.isArray(expected) || !Object.keys(expected).length)) unusable('--expect must be a JSON object that names at least one claim');
 const ISSUER = opt('--issuer') ?? 'https://agentadmit.com';
 
@@ -77,6 +78,14 @@ if (raw.startsWith('{')) {
   const body = JSON.parse(raw);
   if (typeof body.revocation_receipt === 'string') receipts.push({ jws: body.revocation_receipt, connection_id: body.connection_id ?? null });
   else if (Array.isArray(body.revocation_receipts)) {
+    // Each connection the answer names has one entry of its own, a receipt or
+    // the reason there is none: a missing or doubled one is not a full answer.
+    const labels = body.revocation_receipts.map((r) => r?.connection_id);
+    const missing = (Array.isArray(body.connection_ids) ? body.connection_ids : []).filter((id) => !labels.includes(id));
+    if (!labels.every((id) => typeof id === 'string' && id) || new Set(labels).size !== labels.length || missing.length) {
+      console.log(`FAIL: the bulk answer does not hold one entry for each connection${missing.length ? ` (none for ${missing.join(', ')})` : ''}`);
+      process.exit(1);
+    }
     for (const r of body.revocation_receipts) {
       if (typeof r.revocation_receipt === 'string') receipts.push({ jws: r.revocation_receipt, connection_id: r.connection_id ?? null });
       else console.log(`note: ${r.connection_id}: no receipt (${r.revocation_receipt_unavailable ?? 'no reason given'})`);

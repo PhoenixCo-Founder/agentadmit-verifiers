@@ -14,6 +14,7 @@
  *   revocation-receipt-valid.jwt + revocation-public-key.pem                      PASS (one PEM key)
  *   revocation-answer-bulk.json (two connections, --expect selects one)          PASS
  *   revocation-answer-bulk-mislabelled.json  one receipt under two connections   FAIL (names both)
+ *   revocation-answer-bulk-doubled.json  one entry twice, the other missing        FAIL (names the missing one)
  *   revocation-receipt-tampered.jwt   payload edited after signing                FAIL (signature)
  *   signing-keys-wrong-key.json       another key under the same kid              FAIL (signature)
  *   revocation-receipt-valid.jwt --expect another connection (a replayed record) FAIL (--expect)
@@ -88,6 +89,10 @@ writeJson('revocation-ledger-other-app.json', { ...ledgerDoc, app_id: 'app_other
 writeJson('revocation-answer-bulk-mislabelled.json', {
   ok: true, revoked_count: 2, connection_ids: ['conn_fixture0001', 'conn_fixture0002'], revoked_at: '2026-12-15T21:00:00.000Z', tokens_revoked: true,
   revocation_receipts: ['conn_fixture0001', 'conn_fixture0002'].map((connection_id) => ({ connection_id, revocation_receipt: valid })),
+});
+writeJson('revocation-answer-bulk-doubled.json', {
+  ok: true, revoked_count: 2, connection_ids: ['conn_fixture0001', 'conn_fixture0002'], revoked_at: '2026-12-15T21:00:00.000Z', tokens_revoked: true,
+  revocation_receipts: [1, 2].map(() => ({ connection_id: 'conn_fixture0001', revocation_receipt: valid })),
 });
 writeJson('revocation-answer-bulk.json', {
   ok: true, revoked_count: 2, connection_ids: ['conn_fixture0001', 'conn_fixture0002'], revoked_at: '2026-12-15T21:00:00.000Z', tokens_revoked: true,
