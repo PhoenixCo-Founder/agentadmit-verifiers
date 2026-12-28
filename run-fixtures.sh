@@ -329,9 +329,9 @@ const write = (name, jwt, claims) => {
   const input = `${read(jwt)[0]}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}`;
   fs.writeFileSync(`${dir}/${name}.jwt`, `${input}.${crypto.sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url")}`);
 };
-function ledger(name, file) {
+function ledger(name, file, pending_exchange = true) {
   const doc = JSON.parse(fs.readFileSync(`fixtures/${file}`, "utf8")), row = doc.events[0];
-  const metadata = { ...row.metadata, pending_exchange: true };
+  const metadata = { ...row.metadata, pending_exchange };
   row.chain_input = row.chain_input.replace(JSON.stringify(row.metadata), JSON.stringify(metadata));
   row.metadata = metadata;
   row.row_hash = crypto.createHash("sha256").update(row.chain_input).digest("hex");
@@ -341,17 +341,35 @@ function ledger(name, file) {
 const receipt = { ...claimsOf("revocation-receipt-valid.jwt"), ledger_row_hash: ledger("pending-receipt-ledger", "revocation-ledger.json").row_hash };
 write("pending-receipt-said", "revocation-receipt-valid.jwt", { ...receipt, pending_exchange: true });
 write("pending-receipt-not-said", "revocation-receipt-valid.jwt", receipt);
+write("pending-receipt-made-up", "revocation-receipt-valid.jwt", { ...claimsOf("revocation-receipt-valid.jwt"), pending_exchange: true });
 const row_hash = ledger("pending-summary-ledger", "summary-ledger.json").row_hash;
 const cancelled = claimsOf("revocation-summary-cancelled.jwt"), used = claimsOf("revocation-summary-valid.jwt");
 for (const [name, c] of [["pending-summary-said", cancelled], ["pending-summary-not-said", used]]) {
   write(name, "revocation-summary-valid.jwt", { ...c, revoke: { ...c.revoke, trail_row: { ...used.revoke.trail_row, row_hash } } });
 }
+write("pending-summary-made-up", "revocation-summary-valid.jwt", { ...cancelled, revoke: { ...cancelled.revoke, trail_row: used.revoke.trail_row } });
+// A missing field and false both mean false; a value that is neither true nor false is no answer.
+[["text", "true"], ["number", 1], ["null", null], ["nested", [{ marker_not_printed: true }]], ["false", false]].forEach(([name, value]) => {
+  write(`pending-receipt-${name}`, "revocation-receipt-valid.jwt", { ...receipt, ledger_row_hash: ledger(`pending-receipt-${name}-ledger`, "revocation-ledger.json", value).row_hash });
+  const odd = ledger(`pending-summary-${name}-ledger`, "summary-ledger.json", value).row_hash;
+  write(`pending-summary-${name}`, "revocation-summary-valid.jwt", { ...used, revoke: { ...used.revoke, trail_row: { ...used.revoke.trail_row, row_hash: odd } } });
+});
 JS
 for f in receipt summary; do
   P="node verify-revocation-$f.mjs $tmpdir/pending-$f"; O="--public-key $tmpdir/pending.pem --ledger $tmpdir/pending-$f-ledger.json"
   expect 0 "$f: cancelled before its exchange, its row says so"   $P-said.jwt $O
   expect 1 "$f: its row says cancelled before the exchange, the file does not" $P-not-said.jwt $O
   says "the hashed row says pending_exchange true" "$f: the difference is named"
+  L=fixtures/revocation-ledger.json; [ $f = summary ] && L=fixtures/summary-ledger.json
+  expect 1 "$f: it says cancelled before the exchange, its row does not" $P-made-up.jwt --public-key $tmpdir/pending.pem --ledger $L
+  says "the hashed row does not say pending_exchange true" "$f: the difference is named"
+  expect 0 "$f: its row holds a pending_exchange of false" $P-false.jwt --public-key $tmpdir/pending.pem --ledger $tmpdir/pending-$f-false-ledger.json
+  for v in text number null nested; do
+    expect 1 "$f: its row holds a pending_exchange of another form, $v" $P-$v.jwt --public-key $tmpdir/pending.pem --ledger $tmpdir/pending-$f-$v-ledger.json
+    says "the hashed row says pending_exchange" "$f: that value is named"
+  done
+  says "says pending_exchange neither true nor false" "$f: a nested value is told"
+  lacks "marker_not_printed" "$f: it is not printed"
 done
 # A row after the chain head whose metadata holds numbers; the copy beside the hashed text is edited as text.
 node - "$tmpdir" <<'JS'

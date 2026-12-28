@@ -93,6 +93,8 @@ def unseen(kind, row, column, value):
     """Why this change cannot be seen, or None."""
     old = row[column]
     empty = (None, "")
+    if column not in VERIFIERS[kind].KNOWN_COLUMNS:
+        return "a column the verifier does not know: it says so and compares nothing"
     if value is REMOVED:
         return None
     if row["row_hash"] is not None:
@@ -219,6 +221,14 @@ else:
         accept("a bare list", json.dumps(doc[kind]))
         accept("a line break in a free text is told", one(rechain(start, kind, **{free: "one\ntwo"})), "line break")
         accept("text beyond ASCII", one(rechain(start, kind, **{free: "café \U0001f525 "})))
+        # A later column of the service: told, never read as compared, and no failure.
+        for more in ("action_session_id", "a, b", "one\nAUDIT CHAIN VALID"):
+            accept(f"a column it does not know, {more[:8]!r}", {**doc, kind: doc[kind][:-1] + [{**last, more: "x"}]},
+                   f"does not know the column(s) {json.dumps([more])}: not compared")
+        sweep(f"{kind}, one more column", {**doc, kind: [{**row, "action_session_id": "as_1"} for row in doc[kind][:2]]}, kind)
+        code, out = run(kind, json.dumps(doc))
+        if "does not know" in out:
+            wrong.append(f"{kind}: a known column is called unknown\n{out}")
         fixed = VERIFIERS[kind].NO_LINE_BREAK
         for column in fixed:
             expect(f"{kind}: a line break in {column}", kind, one(rechain(start, kind, **{column: "a\nb"})), "a\\u000ab" if column == "id" else last["id"])

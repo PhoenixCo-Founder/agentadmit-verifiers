@@ -28,8 +28,9 @@ What it proves, from the export contents alone:
   2. ORDER: chain_seq strictly increases within each (app_id, environment).
   3. CONTINUITY: each row's prev_hash equals the previous chained row's
      row_hash. Any deleted, altered, or reordered MIDDLE row breaks this.
-  4. COLUMNS: every readable column of a chained row says what the hashed text
-     says. (The hash covers chain_input; people read the columns.)
+  4. COLUMNS: every column this script knows of a chained row says what the
+     hashed text says. (The hash covers chain_input; people read the columns.)
+     A column it does not know is named in a note and not compared.
   5. OUTCOMES: reported outcome copies agree with hash-covered metadata.
      These record what the app reported happened, not proof of execution.
   6. ANCHOR: the first exported row of a chain may carry a non-NULL
@@ -70,6 +71,7 @@ HASHED_COLUMNS = ("id", "chain_seq", "app_id", "app_user_id", "connection_id", "
 NO_LINE_BREAK = ("id", "app_id", "connection_id", "status", "jti", "granted_event_id", "environment")
 TEXT_COLUMNS = tuple(c for c in HASHED_COLUMNS if c != "chain_seq") + ("timestamp", "prev_hash", "row_hash", "chain_input")
 OUTCOME_COLUMNS = ("outcome", "outcome_for", "status_class")  # since format 2
+KNOWN_COLUMNS = {*TEXT_COLUMNS, *OUTCOME_COLUMNS, "chain_seq", "metadata"}
 
 def say(line):
     """Print one line that stays one line: a text from the export could hold a
@@ -391,6 +393,9 @@ def main() -> int:
         heads[key] = row_hash
 
     print(f"chained rows verified: {chained} | unchained (legacy): {unchained} | chains: {len(heads)} | anchored starts: {anchored}")
+    unknown = sorted({c for r in rows for c in r} - KNOWN_COLUMNS)
+    if unknown:
+        say(f"note: this verifier does not know the column(s) {json.dumps(unknown)}: not compared with the hashed text")
     if failures:
         print("FAIL:")
         for f in failures:
