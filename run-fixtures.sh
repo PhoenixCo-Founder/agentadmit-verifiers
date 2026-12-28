@@ -348,8 +348,8 @@ for (const [name, c] of [["pending-summary-said", cancelled], ["pending-summary-
   write(name, "revocation-summary-valid.jwt", { ...c, revoke: { ...c.revoke, trail_row: { ...used.revoke.trail_row, row_hash } } });
 }
 write("pending-summary-made-up", "revocation-summary-valid.jwt", { ...cancelled, revoke: { ...cancelled.revoke, trail_row: used.revoke.trail_row } });
-// Only a missing field means false: a value of another form is no answer.
-[["text", "true"], ["number", 1], ["null", null], ["nested", [{ yes: true }]], ["false", false]].forEach(([name, value]) => {
+// A missing field and false both mean false; a value that is neither true nor false is no answer.
+[["text", "true"], ["number", 1], ["null", null], ["nested", [{ marker_not_printed: true }]], ["false", false]].forEach(([name, value]) => {
   write(`pending-receipt-${name}`, "revocation-receipt-valid.jwt", { ...receipt, ledger_row_hash: ledger(`pending-receipt-${name}-ledger`, "revocation-ledger.json", value).row_hash });
   const odd = ledger(`pending-summary-${name}-ledger`, "summary-ledger.json", value).row_hash;
   write(`pending-summary-${name}`, "revocation-summary-valid.jwt", { ...used, revoke: { ...used.revoke, trail_row: { ...used.revoke.trail_row, row_hash: odd } } });
@@ -368,7 +368,8 @@ for f in receipt summary; do
     expect 1 "$f: its row holds a pending_exchange of another form, $v" $P-$v.jwt --public-key $tmpdir/pending.pem --ledger $tmpdir/pending-$f-$v-ledger.json
     says "the hashed row says pending_exchange" "$f: that value is named"
   done
-  says "says pending_exchange neither true nor false" "$f: a nested value is not printed"
+  says "says pending_exchange neither true nor false" "$f: a nested value is told"
+  lacks "marker_not_printed" "$f: it is not printed"
 done
 # A row after the chain head whose metadata holds numbers; the copy beside the hashed text is edited as text.
 node - "$tmpdir" <<'JS'
