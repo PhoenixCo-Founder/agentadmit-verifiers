@@ -7,7 +7,7 @@ enough, because the last row of an export has none. The few changes that cannot
 be seen are listed in unseen() with the reason.
 
   python3 fixtures/sweep-chain-columns.py
-  python3 fixtures/sweep-chain-columns.py --audit export.json --consent export.json   # saved exports of your own
+  python3 fixtures/sweep-chain-columns.py --audit export.json --consent export.json   # saved exports of your own, about 25 entries spread over each
 """
 import contextlib
 import copy
@@ -89,17 +89,17 @@ def put(row, column, value):
 OUTCOME = ("outcome", "outcome_for", "status_class")
 
 
-def unseen(row, column, value):
+def unseen(kind, row, column, value):
     """Why this change cannot be seen, or None."""
     old = row[column]
     empty = (None, "")
     if value is REMOVED:
         return None
     if row["row_hash"] is not None:
+        if column == "environment" and kind == "rows":
+            return "null is hashed as unknown" if old in (None, "unknown") and value in (None, "unknown") else None
         if column not in OUTCOME + ("metadata", "prev_hash") and old in empty and value in empty:
             return "null and an empty text are one text in chain_input"
-        if column == "environment" and old in (None, "unknown") and value in (None, "unknown"):
-            return "null is hashed as unknown"
         if column == "outcome_for" and isinstance(value, str) and isinstance(old, str) and value.lower() == old.lower():
             return "one UUID in two spellings"
         if column == "outcome" and old in (None, "unreported") and value in (None, "unreported"):
@@ -150,7 +150,7 @@ def sweep(name, doc, kind, step=1):
                 rows = list(doc[kind])
                 rows[i] = changed
                 what = f"{name} entry {i} {column} = {show(value)}"
-                reason = unseen(row, column, value)
+                reason = unseen(kind, row, column, value)
                 if reason:
                     code, out = run(kind, json.dumps({**doc, kind: rows}))
                     passed += code == 0
@@ -173,7 +173,7 @@ def rechain(row, kind, **columns):
     row = {**row, **columns}
     names = VERIFIERS[kind].HASHED_COLUMNS
     time = VERIFIERS[kind].micros(row["timestamp" if kind == "rows" else "created_at"])
-    row["chain_input"] = "\n".join(["v1", *("" if row[c] is None else str(row[c]) for c in names),
+    row["chain_input"] = "\n".join(["v1", *(("unknown" if c == "environment" and kind == "rows" else "") if row[c] is None else str(row[c]) for c in names),
                                     "" if row["metadata"] is None else json.dumps(row["metadata"]), time, row["prev_hash"] or ""])
     row["row_hash"] = hashlib.sha256(row["chain_input"].encode()).hexdigest()
     return row
@@ -181,12 +181,17 @@ def rechain(row, kind, **columns):
 
 args = sys.argv[1:]
 if args:
+    kinds = {"--audit": "rows", "--consent": "events"}
+    if len(args) % 2 or any(flag not in kinds for flag in args[::2]):
+        sys.exit("usage: sweep-chain-columns.py [--audit export.json] [--consent export.json]")
     for flag, path in zip(args[::2], args[1::2]):
-        kind = {"--audit": "rows", "--consent": "events"}[flag]
+        kind = kinds[flag]
         with open(path, encoding="utf-8") as file:
             own = json.load(file)
         own = own if isinstance(own, dict) else {kind: own}
-        sweep(os.path.basename(path), own, kind, step=max(1, len(own[kind]) // 25))
+        step = max(1, len(own[kind]) // 25)
+        print(f"{os.path.basename(path)}: {len(range(0, len(own[kind]), step))} of {len(own[kind])} entries changed")
+        sweep(os.path.basename(path), own, kind, step)
 else:
     for name in ("audit-export-valid.json", "audit-export-anchored.json", "summary-audit-export-both-environments.json", "summary-audit-export-legacy.json"):
         sweep(name, fixture(name), "rows")
@@ -215,6 +220,17 @@ else:
         accept("1.0 sent as 1", one({**meta, "metadata": {"n": 1, "f": 1, "deep": [{"ok": True}]}}))
         for other in ({"n": True, "f": 1, "deep": [{"ok": True}]}, {"n": 1, "f": 1, "deep": [{"ok": 1}]}, {"n": "1", "f": 1, "deep": [{"ok": True}]}):
             expect(f"{kind}: metadata {other}", kind, one({**meta, "metadata": other}), last["id"])
+        # Exact, also where 64-bit floating point is not; what the service sends for such a number passes.
+        big = rechain(start, kind, metadata={"n": 9007199254740992, "d": 0.1})
+        for other in ({"n": 9007199254740993, "d": 0.1}, {"n": 9007199254740992, "d": "0.1"}):
+            expect(f"{kind}: metadata {other}", kind, one({**big, "metadata": other}), last["id"])
+        expect(f"{kind}: a decimal that rounds to the same", kind, json.dumps(one(big)).replace('"d": 0.1}', '"d": 0.10000000000000000001}', 1), last["id"])
+        odd = rechain(start, kind, metadata={"n": 9007199254740993})
+        accept("the exact number", one(odd))
+        accept("the nearest number the service can send", one({**odd, "metadata": {"n": 9007199254740992}}))
+        expect(f"{kind}: another number near it", kind, one({**odd, "metadata": {"n": 9007199254740994}}), last["id"])
+        nameless = rechain(start, kind, environment=None)
+        accept("no environment", one(nameless))
         # Hidden from the chain: the hash taken off, alone and with every chain field.
         chain_fields = [c for c in ("chain_seq", "prev_hash", "row_hash", "chain_input") if c in last]
         expect(f"{kind}: the last row without its hash", kind, {**doc, kind: doc[kind][:-1] + [{**last, "row_hash": None}]}, last["id"])

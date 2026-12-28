@@ -59,6 +59,7 @@ import json
 import re
 import sys
 import uuid
+from decimal import Decimal
 
 SUPPORTED_FORMAT_VERSION = 2
 ANCHOR_TYPE = "agentadmit.audit.chain_head.v1"
@@ -88,21 +89,29 @@ def read_json(text):
 
     def no_number(name):
         raise ValueError(f"{name} is not a JSON number")
-    return json.loads(text, object_pairs_hook=members, parse_constant=no_number)
+
+    def number(text):
+        try:
+            return Decimal(text)
+        except ArithmeticError:
+            raise ValueError(f"{text} is out of range") from None
+    return json.loads(text, object_pairs_hook=members, parse_constant=no_number, parse_float=number)
 
 
-def same_json(a, b):
-    """Equal as JSON. Python alone takes 1 and true for the same value. Numbers
-    are compared as the service sends them (64-bit floating point)."""
-    if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(same_json(a[k], b[k]) for k in a)
-    if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(map(same_json, a, b))
-    if isinstance(a, bool) or isinstance(b, bool):
-        return a is b
-    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return float(a) == float(b)
-    return type(a) is type(b) and a == b
+def same_json(shown, hashed):
+    """The exported value is the hashed one. Python alone takes 1 and true for
+    the same value. Numbers are compared exactly (1.0 is 1); the service sends
+    them as 64-bit floating point, so a hashed number that has no such form may
+    also stand in the export as the nearest one that has."""
+    if isinstance(shown, dict) and isinstance(hashed, dict):
+        return shown.keys() == hashed.keys() and all(same_json(shown[k], hashed[k]) for k in shown)
+    if isinstance(shown, list) and isinstance(hashed, list):
+        return len(shown) == len(hashed) and all(map(same_json, shown, hashed))
+    if isinstance(shown, bool) or isinstance(hashed, bool):
+        return shown is hashed
+    if isinstance(shown, (int, Decimal)) and isinstance(hashed, (int, Decimal)):
+        return Decimal(shown) == Decimal(hashed) or Decimal(shown) == Decimal(repr(float(hashed)))
+    return type(shown) is type(hashed) and shown == hashed
 
 
 def micros(value):
