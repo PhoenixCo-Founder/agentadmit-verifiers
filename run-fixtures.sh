@@ -15,6 +15,9 @@ says() { # says <fixed text> <description>: the last command's output holds the 
 lacks() { # lacks <fixed text> <description>: the last command's output does not hold the text
   if grep -qF -- "$1" /tmp/agentadmit-verifiers-out.txt; then echo "WRONG output holds: $1  ($2)"; cat /tmp/agentadmit-verifiers-out.txt; fail=1; else echo "ok    output  $2"; fi
 }
+lacks_line() { # lacks_line <pattern> <description>: no line of the last command's output matches
+  if grep -q -- "$1" /tmp/agentadmit-verifiers-out.txt; then echo "WRONG output has a line like: $1  ($2)"; cat /tmp/agentadmit-verifiers-out.txt; fail=1; else echo "ok    output  $2"; fi
+}
 expect 0 "audit chain: valid from genesis"            python3 verify_audit_chain.py fixtures/audit-export-valid.json
 expect 0 "audit chain: anchored start reported"        python3 verify_audit_chain.py fixtures/audit-export-anchored.json
 expect 1 "audit chain: deleted middle row detected"    python3 verify_audit_chain.py fixtures/audit-export-deleted-row.json
@@ -301,6 +304,18 @@ node -e 'const a = require("./fixtures/revocation-answer-bulk-partial.json"); co
 expect 0 "receipt: a label with a line break"               node verify-revocation-receipt.mjs "$tmpdir/label.json" $B
 says 'conn_x\u000aPASS: conn_forged: no receipt'            "receipt: it stays on its own line"
 [ "$(grep -c '^PASS: ' /tmp/agentadmit-verifiers-out.txt)" -eq 1 ] && echo "ok    output  receipt: one PASS for one verified receipt" || { echo "WRONG output: another number of PASS lines"; fail=1; }
+# What cannot be used is told on one line too, on either output.
+printf '%s' '{"error":"no\nPASS: conn_forged: signed\n"}' > "$tmpdir/error.json"; printf 'x\nPASS: conn_forged: signed\n' > "$tmpdir/text.json"
+expect 2 "summary: an error answer with line breaks"        $S "$tmpdir/error.json" $K
+lacks_line '^PASS: '                                        "summary: no line of it reads as a result"
+for flag in --audit --ledger; do
+  expect 2 "summary: $flag is no JSON and holds line breaks" $S fixtures/revocation-summary-valid.jwt $K $flag "$tmpdir/text.json"
+  lacks_line '^PASS: '                                      "summary: no line of it reads as a result"
+done
+expect 2 "receipt: --ledger is no JSON and holds line breaks" node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt $B --ledger "$tmpdir/text.json"
+lacks_line '^PASS: '                                        "receipt: no line of it reads as a result"
+expect 2 "receipt: --keys is no JSON and holds line breaks" node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys "$tmpdir/text.json"
+lacks_line '^PASS: '                                        "receipt: no line of it reads as a result"
 rm -rf "$tmpdir"
 expect 0 "summary: every column and claim changed, one at a time" node fixtures/sweep-revocation-summary.mjs
 tail -4 /tmp/agentadmit-verifiers-out.txt

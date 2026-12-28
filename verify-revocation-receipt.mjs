@@ -50,10 +50,13 @@ const UNAVAILABLE = ['ledger_write_failed', 'signing_key_unavailable', 'no_ledge
 const args = process.argv.slice(2);
 const VALUE_FLAGS = new Set(['--public-key', '--keys', '--ledger', '--expect', '--issuer']);
 const usage = 'usage: node verify-revocation-receipt.mjs <receipt|-> (--public-key key.pem | --keys signing-keys.json) [--ledger consent-export.json] [--expect json] [--issuer url]';
-function unusable(message) { console.error(message); process.exit(2); }
-/** One printed line stays one line: a label from an unsigned part of the input
- * could hold a line break and read as another result. */
-const say = (line) => console.log(line.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
+/** One printed line stays one line: a text from the input could hold a line
+ * break and read as another result. */
+const oneLine = (text) => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const say = (line) => console.log(oneLine(line));
+/** The input or an argument cannot be used: nothing was verified. */
+function unusable(message) { console.error(oneLine(message)); process.exit(2); }
+function misused(message) { console.error(`${oneLine(message)}\n${usage}`); process.exit(2); }
 // An argument that is dropped (no value, given twice, unknown) would skip a
 // check that was asked for, so each of these ends here.
 const opts = {};
@@ -61,10 +64,10 @@ let src = null;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (VALUE_FLAGS.has(a)) {
-    if (opts[a] !== undefined) unusable(`${a} is given twice\n${usage}`);
-    if (!args[++i]) unusable(`${a} needs a value\n${usage}`);
+    if (opts[a] !== undefined) misused(`${a} is given twice`);
+    if (!args[++i]) misused(`${a} needs a value`);
     opts[a] = args[i];
-  } else if (a.startsWith('--') || src !== null) unusable(`unexpected argument ${a}\n${usage}`);
+  } else if (a.startsWith('--') || src !== null) misused(`unexpected argument ${a}`);
   else src = a;
 }
 const opt = (name) => opts[name] ?? null;
@@ -74,7 +77,18 @@ try { if (opt('--expect')) expected = JSON.parse(opt('--expect')); } catch { unu
 if (opt('--expect') && (!expected || typeof expected !== 'object' || Array.isArray(expected) || !Object.keys(expected).length)) unusable('--expect must be a JSON object that names at least one claim');
 const ISSUER = opt('--issuer') ?? 'https://agentadmit.com';
 
-const raw = (src === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(src, 'utf8')).trim();
+function readText(file, what) {
+  try { return fs.readFileSync(file, 'utf8'); } catch (e) { return unusable(`${what}: cannot be read (${e.message})`); }
+}
+function readJson(file, what) {
+  const text = readText(file, what);
+  try { return JSON.parse(text); } catch (e) { return unusable(`${what}: ${file} is not JSON (${e.message})`); }
+}
+/** `make` gives a public key object; a key that is none ends here. */
+function readKey(what, make) {
+  try { return make(); } catch (e) { return unusable(`${what}: the key cannot be read (${e.message})`); }
+}
+const raw = readText(src === '-' ? 0 : src, 'the input').trim();
 const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
 /** A UTC time that exists: February 30 would parse as March 2, so the parsed
@@ -169,19 +183,19 @@ if (receipts.length === 0) { say('FAIL: no revocation receipt found in the input
 
 // ---- keys ----
 function loadKeys() {
-  if (opt('--public-key')) return { pem: crypto.createPublicKey(fs.readFileSync(opt('--public-key'), 'utf8')) };
-  const set = JSON.parse(fs.readFileSync(opt('--keys'), 'utf8'));
-  const list = Array.isArray(set) ? set : set.keys;
-  if (!Array.isArray(list)) throw new Error('--keys: expected { keys: [...] } (GET /api/v1/apps/{app_id}/signing-keys)');
+  if (opt('--public-key')) return { pem: readKey('--public-key', () => crypto.createPublicKey(readText(opt('--public-key'), '--public-key'))) };
+  const set = readJson(opt('--keys'), '--keys');
+  const list = Array.isArray(set) ? set : set?.keys;
+  if (!Array.isArray(list)) unusable('--keys: expected { keys: [...] } (GET /api/v1/apps/{app_id}/signing-keys)');
   return { set: list, appId: Array.isArray(set) ? null : set.app_id ?? null };
 }
 const keys = loadKeys();
 function keyFor(kid) {
   if (keys.pem) return keys.pem;
-  const k = keys.set.find((x) => x.kid === kid);
+  const k = keys.set.find((x) => x?.kid === kid);
   if (!k) return null;
-  if (k.kty === 'RSA' && k.n && k.e) return crypto.createPublicKey({ key: { kty: 'RSA', n: k.n, e: k.e }, format: 'jwk' });
-  if (k.public_key_pem) return crypto.createPublicKey(k.public_key_pem);
+  if (k.kty === 'RSA' && k.n && k.e) return readKey('--keys', () => crypto.createPublicKey({ key: { kty: 'RSA', n: k.n, e: k.e }, format: 'jwk' }));
+  if (k.public_key_pem) return readKey('--keys', () => crypto.createPublicKey(k.public_key_pem));
   return null;
 }
 
@@ -189,9 +203,9 @@ function keyFor(kid) {
 let ledger = null;
 let ledgerApp;
 if (opt('--ledger')) {
-  const doc = JSON.parse(fs.readFileSync(opt('--ledger'), 'utf8'));
-  ledger = Array.isArray(doc) ? doc : doc.events;
-  ledgerApp = doc.app_id;
+  const doc = readJson(opt('--ledger'), '--ledger');
+  ledger = Array.isArray(doc) ? doc : doc?.events;
+  ledgerApp = doc?.app_id;
   if (!Array.isArray(ledger)) { say('FAIL: --ledger has no events[]; pass the body of GET /api/v1/consent/export'); process.exit(2); }
 }
 

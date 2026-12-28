@@ -62,21 +62,24 @@ const REFUSED = ['token_expired', 'token_revoked', 'connection_revoked', 'connec
 
 // ---- arguments ----
 const usage = 'usage: node verify-revocation-summary.mjs <summary|-> (--public-key key.pem | --keys signing-keys.json) [--audit audit-export.json ...] [--ledger consent-export.json] [--expect json] [--issuer url]';
-function unusable(message) { console.error(message); process.exit(2); }
-/** One printed line stays one line: a label from an unsigned part of the input
- * could hold a line break and read as another result. */
-const say = (line) => console.log(line.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
+/** One printed line stays one line: a text from the input could hold a line
+ * break and read as another result. */
+const oneLine = (text) => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const say = (line) => console.log(oneLine(line));
+/** The input or an argument cannot be used: nothing was verified. */
+function unusable(message) { console.error(oneLine(message)); process.exit(2); }
+function misused(message) { console.error(`${oneLine(message)}\n${usage}`); process.exit(2); }
 const opts = { '--audit': [] };
 let src = null;
 for (let args = process.argv.slice(2), i = 0; i < args.length; i++) {
   const a = args[i];
   if (['--public-key', '--keys', '--ledger', '--expect', '--issuer', '--audit'].includes(a)) {
     const value = args[++i];
-    if (!value) unusable(`${a} needs a value\n${usage}`); // an empty one would skip the check asked for
+    if (!value) misused(`${a} needs a value`); // an empty one would skip the check asked for
     if (a === '--audit') opts[a].push(value);
-    else if (opts[a] !== undefined) unusable(`${a} is given twice\n${usage}`); // one of the two would be skipped
+    else if (opts[a] !== undefined) misused(`${a} is given twice`); // one of the two would be skipped
     else opts[a] = value;
-  } else if (a.startsWith('--') || src !== null) unusable(`unexpected argument ${a}\n${usage}`);
+  } else if (a.startsWith('--') || src !== null) misused(`unexpected argument ${a}`);
   else src = a;
 }
 if (!src || !opts['--public-key'] === !opts['--keys']) unusable(usage); // one source for the key, not two
@@ -220,7 +223,7 @@ const shape = [
   check(!!revoke && micros(revoke.revoked_at) && REVOKED_BY.includes(revoke.revoked_by) && ['database', 'application'].includes(revoke.clock) && typeof revoke.pending_exchange === 'boolean', 'claim revoke is not in the v1 form'),
   check(revoke?.trail_row === null || (isRowId(revoke?.trail_row?.row_id) && (revoke.trail_row.row_hash === null || isHash(revoke.trail_row.row_hash)) && isMicros(revoke.trail_row.at)), 'claim revoke.trail_row is not in the v1 form'),
   check(!!records && (records.chain_head === null || isRef({ ...records.chain_head, at: claims.made_at }))
-    && (records.held_from === null || isMicros(records.held_from)) && [true, false, null].includes(records.held_from_is_chain_start)
+    && (records.held_from === null ? records.held_from_is_chain_start === null : records.chain_head !== null && isMicros(records.held_from) && typeof records.held_from_is_chain_start === 'boolean')
     && isCount(records.unchained_rows) && isCount(records.reports_without_check), 'claim records is not in the v1 form'),
   check(OUTCOMES.every((o) => isCount(allowed?.outcomes_reported?.[o])), 'claim allowed.outcomes_reported is not in the v1 form'),
   check(!!before && isCount(before.count) && (before.last === null || isEntry(before.last)), 'claim allowed.before is not in the v1 form'),
