@@ -47,6 +47,9 @@
  *   summary-audit-export-other-successor.json  the row after the chain head names another one  FAIL (the link)
  *   summary-audit-export-no-such-class.json, -no-such-row-id.json  a report with an HTTP class or a row id the service never writes, all copies alike  FAIL (row)
  *   revocation-summary-many-reasons.jwt  signed, thousands of made-up reasons      FAIL, without comparing them all
+ *   revocation-summary-crowded-report.jwt  signed, the check left out has a report, and one position is left for both  FAIL without --audit
+ *   summary-audit-export-one-id-twice.json  a row from before the chain under the id of a chained one  FAIL (row)
+ *   summary-audit-export-report-on-old-refusal.json  a late report on a refusal from before the chain  FAIL (row)
  *   revocation-summary-crowded-list.jwt  signed, a list that leaves out a check with no position left after its last row  FAIL without --audit
  *   summary-audit-export-newer.json    an export of a later format_version         PASS, with a warning
  *   revocation-summary-listed-twice.jwt  signed, one check listed at two positions FAIL without --audit
@@ -190,6 +193,12 @@ writeJson('summary-audit-export-no-such-row-id.json', reportedLater({ id: 'row-1
   const wrongPrev = '0'.repeat(64);
   writeJson('summary-audit-export-other-successor.json', page(rows.map((r) => (r === afterFile ? { ...instead(r, (t) => t.replace(r.prev_hash, wrongPrev)), prev_hash: wrongPrev } : r)).filter((r) => r !== head)));
 }
+writeJson('summary-audit-export-one-id-twice.json', page([{ ...legacyRow, id: done.id }, ...rows]));
+{
+  const refusal = { ...legacyRow, status: 'scope_denied' };
+  const late = reportedLater(refusal);
+  writeJson('summary-audit-export-report-on-old-refusal.json', page([refusal, ...late.rows]));
+}
 writeJson('summary-audit-export-format-1.json', { ...page(rows.map(({ outcome: _o, outcome_for: _f, status_class: _s, ...r }) => r)), format_version: 1 });
 writeJson('summary-audit-export-newer.json', { ...page(rows), format_version: 3 });
 
@@ -270,13 +279,15 @@ writeText('revocation-summary-many-reasons.jwt', sign(edit((c) => {
   c.refused_after.by_reason = Array.from({ length: 4000 }, (_, i) => ({ reason: `made_up_${i}`, count: 1, first: ref(refused1), last: ref(refused1) }));
   c.refused_after.count = 4000;
 })));
-writeText('revocation-summary-crowded-list.jwt', sign(edit((c) => {
+const crowded = (counts, failed) => sign(edit((c) => {
   const only = entry(flight1);
   only.chain_seq = head.chain_seq - 1;
-  c.allowed.at_or_after = { count: 3, listed: 1, rows: [only], unresolved: 3 };
-  c.allowed.outcomes_reported.failed = 0;
+  c.allowed.at_or_after = { listed: 1, rows: [only], ...counts };
+  c.allowed.outcomes_reported.failed = failed;
   c.refused_after = { count: 0, by_reason: [] };
-})));
+}));
+writeText('revocation-summary-crowded-list.jwt', crowded({ count: 3, unresolved: 3 }, 0));
+writeText('revocation-summary-crowded-report.jwt', crowded({ count: 2, unresolved: 1 }, 1));
 writeText('revocation-summary-position-zero.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[0].chain_seq = 0; })));
 writeText('revocation-summary-orphan-from-start.jwt', sign(edit((c) => {
   c.records.reports_without_check = 1;

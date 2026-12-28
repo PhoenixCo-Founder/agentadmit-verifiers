@@ -47,14 +47,25 @@ const REVOKED_BY = new Set(['app_api_key', 'owner_dashboard', 'user_at_consent_p
 
 const args = process.argv.slice(2);
 const VALUE_FLAGS = new Set(['--public-key', '--keys', '--ledger', '--expect', '--issuer']);
-const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
-const src = args.find((a, i) => (a === '-' || !a.startsWith('--')) && !(i > 0 && VALUE_FLAGS.has(args[i - 1])));
 const usage = 'usage: node verify-revocation-receipt.mjs <receipt|-> (--public-key key.pem | --keys signing-keys.json) [--ledger consent-export.json] [--expect json] [--issuer url]';
-if (!src || (!opt('--public-key') && !opt('--keys'))) { console.error(usage); process.exit(2); }
-// A flag without its value would skip the check that was asked for.
-for (const [i, a] of args.entries()) if (VALUE_FLAGS.has(a) && !VALUE_FLAGS.has(args[i - 1]) && !args[i + 1]) { console.error(`${a} needs a value\n${usage}`); process.exit(2); }
+function unusable(message) { console.error(message); process.exit(2); }
+// An argument that is dropped (no value, given twice, unknown) would skip a
+// check that was asked for, so each of these ends here.
+const opts = {};
+let src = null;
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (VALUE_FLAGS.has(a)) {
+    if (opts[a] !== undefined) unusable(`${a} is given twice\n${usage}`);
+    if (!args[++i]) unusable(`${a} needs a value\n${usage}`);
+    opts[a] = args[i];
+  } else if (a.startsWith('--') || src !== null) unusable(`unexpected argument ${a}\n${usage}`);
+  else src = a;
+}
+const opt = (name) => opts[name] ?? null;
+if (!src || (!opt('--public-key') && !opt('--keys'))) unusable(usage);
 const expected = opt('--expect') ? JSON.parse(opt('--expect')) : null;
-if (args.includes('--expect') && (!expected || typeof expected !== 'object' || Array.isArray(expected) || !Object.keys(expected).length)) { console.error('--expect must be a JSON object that names at least one claim'); process.exit(2); }
+if (opt('--expect') && (!expected || typeof expected !== 'object' || Array.isArray(expected) || !Object.keys(expected).length)) unusable('--expect must be a JSON object that names at least one claim');
 const ISSUER = opt('--issuer') ?? 'https://agentadmit.com';
 
 const raw = (src === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(src, 'utf8')).trim();
@@ -121,7 +132,7 @@ function parseChainInput(ci) {
   return { id: f[1], app_id: f[2], event, actor, environment, metadata, created_at };
 }
 
-function verifyOne({ jws }) {
+function verifyOne({ jws, connection_id: labelled }) {
   const fails = [];
   const notes = [];
   const parts = jws.split('.');
@@ -132,6 +143,7 @@ function verifyOne({ jws }) {
     claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
   } catch { return { fails: ['header or payload is not base64url JSON'], notes, claims: null }; }
 
+  if (labelled !== null && labelled !== claims.connection_id) fails.push(`the answer names connection ${labelled}, the signed receipt names ${claims.connection_id}`);
   if (header.alg !== 'RS256') fails.push(`header alg is ${JSON.stringify(header.alg)}, expected "RS256"`);
   if (header.typ !== TYP) fails.push(`header typ is ${JSON.stringify(header.typ)}, expected "${TYP}" (an access token or other JWT is not a receipt)`);
   if (typeof header.kid !== 'string' || !header.kid) fails.push('header has no kid');

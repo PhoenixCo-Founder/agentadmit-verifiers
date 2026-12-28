@@ -60,12 +60,12 @@ Exports are paginated: while `next_cursor` is not null, ask again with `cursor=`
 
 ```bash
 # list is rows for the audit export, events for the consent export; stops when a page is an error answer or the last one is missing
-jq -s --arg list rows 'if all(.[]; (.[$list] | type) == "array") and ([.[] | [.app_id, .format_version]] | unique | length) == 1 and .[-1].next_cursor == null
+jq -s --arg list rows 'if all(.[]; (.[$list] | type) == "array") and ([.[] | [.app_id, .format_version]] | unique | length) == 1 and (.[-1] | has("next_cursor") and .next_cursor == null)
   then (map(.[$list]) | add) as $all | .[0] + { ($list): $all, count: ($all | length), next_cursor: null }
   else error("not one complete export") end' audit-page-1.json audit-page-2.json > audit-export.json
 ```
 
-A page left out in the middle shows as a gap in the chain. A missing end does not, so check that the last page's `next_cursor` is null (the command above does).
+A chained row left out in the middle shows as a break in the chain at the next row. Rows without a hash (section 2 of FORMATS.md names them) and a missing end do not show, so check that the last page's `next_cursor` is null (the command above does).
 
 For continuity checks export the whole app/environment segment for your window; the `connection_id` and `app_user_id` filters intentionally skip interleaved rows and will look like gaps.
 

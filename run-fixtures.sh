@@ -183,6 +183,21 @@ expect 1 "summary: the same file, not signed by the app"    $S fixtures/revocati
 lacks "is not a refusal"                                    "summary: nothing of an unsigned file is worked through"
 expect 1 "summary: a list with no position left"            $S fixtures/revocation-summary-crowded-list.jwt $K
 says "need 2 more rows between positions 117 and 117"       "summary: the crowded end of the list is named"
+expect 1 "summary: a report left out, no position for it"   $S fixtures/revocation-summary-crowded-report.jwt $K
+says "need 2 more rows between positions 117 and 117"       "summary: check and report both need one"
+expect 1 "summary: one id for two rows"                     $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-one-id-twice.json
+says "is in the export twice with different content"        "summary: the id is named"
+expect 1 "summary: a report on a refusal from before the chain" $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-report-on-old-refusal.json
+says "which is not an earlier allowed check of its connection" "summary: the report is named"
+R="fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json"
+A1='{"connection_id":"conn_other"}'; A2='{"environment":"live"}'
+expect 2 "summary: --expect twice"                          $S fixtures/revocation-summary-valid.jwt $K --expect "$A1" --expect "$A2"
+expect 2 "summary: --expect twice, the other order"         $S fixtures/revocation-summary-valid.jwt $K --expect "$A2" --expect "$A1"
+expect 2 "receipt: --expect twice"                          node verify-revocation-receipt.mjs $R --expect "$A1" --expect "$A2"
+expect 2 "receipt: --expect twice, the other order"         node verify-revocation-receipt.mjs $R --expect "$A2" --expect "$A1"
+expect 2 "receipt: an argument it does not know"            node verify-revocation-receipt.mjs $R "--expect=$A1"
+expect 1 "receipt: bulk answer, one receipt under two connections" node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk-mislabelled.json --keys fixtures/signing-keys.json
+says "the answer names connection conn_fixture0002, the signed receipt names conn_fixture0001" "receipt: both are named"
 expect 2 "receipt: --ledger without a value"                node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --ledger
 expect 2 "receipt: an empty --expect"                       node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --expect ""
 expect 2 "receipt: --expect false"                          node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --expect false

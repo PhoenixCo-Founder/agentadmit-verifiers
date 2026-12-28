@@ -70,7 +70,9 @@ for (let args = process.argv.slice(2), i = 0; i < args.length; i++) {
   if (['--public-key', '--keys', '--ledger', '--expect', '--issuer', '--audit'].includes(a)) {
     const value = args[++i];
     if (!value) unusable(`${a} needs a value\n${usage}`); // an empty one would skip the check asked for
-    if (a === '--audit') opts[a].push(value); else opts[a] = value;
+    if (a === '--audit') opts[a].push(value);
+    else if (opts[a] !== undefined) unusable(`${a} is given twice\n${usage}`); // one of the two would be skipped
+    else opts[a] = value;
   } else if (a.startsWith('--') || src !== null) unusable(`unexpected argument ${a}\n${usage}`);
   else src = a;
 }
@@ -88,6 +90,7 @@ const check = (ok, message) => { if (!ok) fails.push(message); return !!ok; };
 function noteVersion(what, doc, supported) {
   const v = doc?.format_version;
   if (v === undefined) return;
+  if (!Number.isSafeInteger(v) || v < 1) unusable(`${what}: format_version is not a version number`);
   notes.push(`${what}: export format_version ${v}${v > supported ? ` is newer than this verifier supports (${supported}); update the verifier` : ''}`);
 }
 const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
@@ -149,9 +152,11 @@ if (opts['--public-key']) {
   const set = readJson(opts['--keys'], '--keys');
   const list = Array.isArray(set) ? set : set?.keys;
   if (!Array.isArray(list)) unusable('--keys: expected { keys: [...] } (GET /api/v1/apps/{app_id}/signing-keys)');
-  const k = list.find((x) => x.kid === header.kid);
-  if (k?.kty === 'RSA' && k.n && k.e) key = crypto.createPublicKey({ key: { kty: 'RSA', n: k.n, e: k.e }, format: 'jwk' });
-  else if (k?.public_key_pem) key = crypto.createPublicKey(k.public_key_pem);
+  const k = list.find((x) => x?.kid === header.kid);
+  try {
+    if (k?.kty === 'RSA' && k.n && k.e) key = crypto.createPublicKey({ key: { kty: 'RSA', n: k.n, e: k.e }, format: 'jwk' });
+    else if (k?.public_key_pem) key = crypto.createPublicKey(k.public_key_pem);
+  } catch (e) { unusable(`--keys: the key with kid ${JSON.stringify(header.kid)} cannot be read (${e.message})`); }
   check(key, `no public key with kid ${JSON.stringify(header.kid)} in --keys (a key in state staged, compromised or destroyed is not listed)`);
   if (set.app_id) check(set.app_id === claims.app_id, `--keys are for app ${set.app_id}, the summary names app ${claims.app_id}`);
 }
@@ -352,7 +357,11 @@ if (fails.length) finish(claims);
       .map((g) => ({ from: 1, to: g.rows.at(-1).chain_seq - 1, rows: g.count - g.listed }));
     ranges.push(...tails, { from: 1, to: before.last.chain_seq - 1, rows: before.count - namedBefore - tails.reduce((n, g) => n + g.rows, 0) });
   }
-  for (const g of [unknown, late]) if (g.listed) ranges.push({ from: g.rows.at(-1).chain_seq + 1, to: headSeq, rows: g.count - g.listed });
+  // Here the reports on what is left out come later still, so they need room too.
+  for (const g of [unknown, late]) {
+    const reportsLeftOut = g.count - g.unresolved - g.rows.filter((r) => r.outcome !== null).length;
+    if (g.listed) ranges.push({ from: g.rows.at(-1).chain_seq + 1, to: headSeq, rows: g.count - g.listed + reportsLeftOut });
+  }
   const placed = ranges.reduce((n, g) => n + Math.max(0, g.rows), 0);
   ranges.push({ from: 1, to: headSeq, rows: claimed + reported + records.reports_without_check - byRow.size - placed });
   const open = ranges.filter((g) => g.rows > 0);
@@ -424,7 +433,8 @@ function hashedRow(row) {
 
 function compareWithExport() {
   const all = new Map();
-  const chainedRows = new Map(); // of both environments, before and after the head
+  const given = new Map(); // every row, of both environments, before and after the head, and from before the chain
+  const chainedRows = new Map(); // those with a position
   const legacy = new Set();
   const read = new Map();
   let named = true;
@@ -449,6 +459,8 @@ function compareWithExport() {
       const column = wrongColumn(r);
       const h = r.chain_seq === null || column ? column : hashedRow(r);
       if (typeof h === 'string') fails.push(`audit: row ${r.id}: ${h}`);
+      if (given.has(r.id) && !isDeepStrictEqual(given.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
+      given.set(r.id, r);
       // Older than the chain means no chain field at all, and no outcome report: those came later.
       const isReport = r.status === 'outcome_reported' || OUTCOMES.includes(r.outcome) || (r.outcome_for ?? r.metadata?.outcome_for ?? null) !== null;
       if (r.chain_seq === null && (isReport || [r.prev_hash, r.row_hash, r.chain_input].some((v) => (v ?? null) !== null))) {
@@ -457,7 +469,6 @@ function compareWithExport() {
       }
       if (r.chain_seq === null && r.connection_id === claims.connection_id) legacy.add(r.id);
       if (r.chain_seq === null) continue;
-      if (chainedRows.has(r.id) && !isDeepStrictEqual(chainedRows.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
       chainedRows.set(r.id, r);
       read.set(r.id, h);
       if ((r.environment ?? 'unknown') === claims.environment) all.set(r.id, r);
@@ -489,9 +500,9 @@ function compareWithExport() {
     const h = read.get(r.id);
     if (h.status !== 'outcome_reported') continue;
     const target = h.metadata.outcome_for.toLowerCase(); // stored as the app spelled it
-    const source = chainedRows.get(target);
+    const source = given.get(target);
     check(!reportOf.has(target), `audit: rows ${reportOf.get(target)} and ${r.id} both report an outcome for check ${target}`);
-    check(!source || (ALLOWED.includes(source.status) && source.chain_seq < r.chain_seq && source.connection_id === r.connection_id && source.environment === r.environment), `audit: row ${r.id} reports an outcome for row ${target}, which is not an earlier allowed check of its connection`);
+    check(!source || (ALLOWED.includes(source.status) && (source.chain_seq === null || (source.chain_seq < r.chain_seq && source.environment === r.environment)) && source.connection_id === r.connection_id), `audit: row ${r.id} reports an outcome for row ${target}, which is not an earlier allowed check of its connection`);
     reportOf.set(target, r.id);
   }
   // The head is looked up by its id and by its position: another row there contradicts the file.
