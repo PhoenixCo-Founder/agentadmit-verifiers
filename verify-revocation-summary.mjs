@@ -69,7 +69,7 @@ for (let args = process.argv.slice(2), i = 0; i < args.length; i++) {
   const a = args[i];
   if (['--public-key', '--keys', '--ledger', '--expect', '--issuer', '--audit'].includes(a)) {
     const value = args[++i];
-    if (value === undefined) unusable(`${a} needs a value\n${usage}`);
+    if (!value) unusable(`${a} needs a value\n${usage}`); // an empty one would skip the check asked for
     if (a === '--audit') opts[a].push(value); else opts[a] = value;
   } else if (a.startsWith('--') || src !== null) unusable(`unexpected argument ${a}\n${usage}`);
   else src = a;
@@ -164,6 +164,8 @@ if (key) {
 // ---- shape ----
 const isStr = (v) => typeof v === 'string' && v !== '';
 const isCount = (v) => Number.isInteger(v) && v >= 0;
+/** A position in a chain; the first row of a chain has 1. */
+const isSeq = (v) => Number.isSafeInteger(v) && v >= 1;
 const isHash = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 /** UTC with microseconds, so that times compare as text; null = not a UTC time.
  * A day or an hour that does not exist is no time (February 30 would parse as
@@ -175,8 +177,8 @@ function micros(v) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(m[1]) ? `${m[1]}.${(m[2] ?? '').padEnd(6, '0')}Z` : null;
 }
 const isMicros = (v) => micros(v) !== null && micros(v) === v;
-const isRef = (r) => !!r && isStr(r.row_id) && isCount(r.chain_seq) && isHash(r.row_hash) && isMicros(r.at);
-const isOutcome = (o) => o === null || (!!o && OUTCOMES.includes(o.reported) && isMicros(o.reported_at) && isStr(o.row_id) && isCount(o.chain_seq) && isHash(o.row_hash));
+const isRef = (r) => !!r && isStr(r.row_id) && isSeq(r.chain_seq) && isHash(r.row_hash) && isMicros(r.at);
+const isOutcome = (o) => o === null || (!!o && OUTCOMES.includes(o.reported) && isMicros(o.reported_at) && isStr(o.row_id) && isSeq(o.chain_seq) && isHash(o.row_hash));
 const isEntry = (r) => isRef(r) && (r.scope === null || isStr(r.scope)) && isOutcome(r.outcome);
 const isList = (g) => !!g && isCount(g.count) && Array.isArray(g.rows) && g.listed === g.rows.length && g.listed <= g.count && g.rows.every(isEntry);
 
@@ -212,6 +214,7 @@ if (answerConnection !== null) check(answerConnection === claims.connection_id, 
 if (opts['--expect']) {
   let expected;
   try { expected = JSON.parse(opts['--expect']); } catch { unusable('--expect is not JSON'); }
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected) || !Object.keys(expected).length) unusable('--expect must be a JSON object that names at least one claim');
   for (const [k, v] of Object.entries(expected)) {
     check(isDeepStrictEqual(claims[k], v), `--expect ${k}: the summary says ${JSON.stringify(claims[k])}, expected ${JSON.stringify(v)}`);
   }
@@ -250,6 +253,7 @@ if (lo === hi) check(unknown.count + before.reported_order_not_known + refusedUn
 const claimed = total + refused.count + refusedUnknown.count + claims.other_rows_after + claims.other_rows_order_not_known;
 if (records.chain_head === null) check(records.held_from === null, 'the file names no chain head, yet it says rows are held');
 if (records.held_from === null) check(claimed + records.reports_without_check === 0, 'the file says no row is held, yet it counts some');
+if (records.held_from_is_chain_start && !records.unchained_rows) check(records.reports_without_check === 0, 'the file says the chain is held from its first row, yet reports are counted whose check is no longer held');
 if (revoke.pending_exchange) check(claimed === 0, 'the grant was cancelled before use, yet the file holds checks');
 
 function checkRows(name, rows, { place, order, extra = () => true }) {
@@ -330,10 +334,11 @@ if (records.chain_head) {
 // Every row has a position of its own (they start at 1). The rows the file only
 // counts must find free ones: refusals between the first and last of their
 // reason, unlisted checks from before the revoke ahead of before.last, and all
-// the rest somewhere up to the chain head. Ranges can overlap, so every stretch
+// the rest somewhere up to the chain head (which can be one of them: the file
+// names it without saying what it is). Ranges can overlap, so every stretch
 // from one range's start to another's end is looked at, not each range alone.
 {
-  const taken = [...new Set([...bySeq.keys(), ...(headSeq > 0 ? [headSeq] : [])])];
+  const taken = [...bySeq.keys()];
   const ranges = [...refused.by_reason, ...refusedUnknown.by_reason]
     .map((g) => ({ from: g.first.chain_seq + 1, to: g.last.chain_seq - 1, rows: g.count - 2 }));
   if (before.last) {
@@ -410,6 +415,7 @@ function hashedRow(row) {
 
 function compareWithExport() {
   const all = new Map();
+  const chainedRows = new Map(); // of both environments, before and after the head
   const legacy = new Set();
   const read = new Map();
   let named = true;
@@ -418,11 +424,12 @@ function compareWithExport() {
     const rows = Array.isArray(doc) ? doc : doc?.rows;
     if (doc?.app_id !== undefined && !check(doc.app_id === claims.app_id, `audit: ${file} is an export of app ${doc.app_id}, the summary names app ${claims.app_id}`)) return null;
     noteVersion(`audit: ${file}`, doc, AUDIT_FORMAT);
+    if (doc?.format_version === 1) unusable(`--audit: ${file} is an export of format 1, from before outcome reports; the summary is compared with format 2: export again`);
     if (!Array.isArray(rows)) unusable(`--audit: ${file} has no rows[]; pass the JSON body of GET /api/v1/audit/export`);
     if (doc.app_id === undefined) named = false;
     for (const r of rows) {
       // A row from before the audit chain has chain_seq null, never none.
-      if (!r || !isStr(r.id) || !isStr(r.app_id) || !(r.environment === null || isStr(r.environment)) || !(r.chain_seq === null || isCount(r.chain_seq))) {
+      if (!r || !isStr(r.id) || !isStr(r.app_id) || !(r.environment === null || isStr(r.environment)) || !(r.chain_seq === null || isSeq(r.chain_seq))) {
         unusable(`--audit: ${file} holds an entry that is not a row of the export (id, app_id, environment and chain_seq are needed)`);
       }
       if (!check(r.app_id === claims.app_id, `audit: ${file} holds a row of app ${r.app_id}, the summary names app ${claims.app_id}`)) return null;
@@ -440,19 +447,36 @@ function compareWithExport() {
         continue;
       }
       if (r.chain_seq === null && r.connection_id === claims.connection_id) legacy.add(r.id);
-      if (r.chain_seq === null || (r.environment ?? 'unknown') !== claims.environment) continue;
-      if (all.has(r.id) && !isDeepStrictEqual(all.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
-      all.set(r.id, r);
+      if (r.chain_seq === null) continue;
+      if (chainedRows.has(r.id) && !isDeepStrictEqual(chainedRows.get(r.id), r)) fails.push(`audit: row ${r.id} is in the export twice with different content`);
+      chainedRows.set(r.id, r);
       read.set(r.id, h);
+      if ((r.environment ?? 'unknown') === claims.environment) all.set(r.id, r);
     }
   }
   if (records.unchained_rows || legacy.size) {
     notes.push(`audit: rows of this connection from before the audit chain: the file counts ${records.unchained_rows}, the export given holds ${legacy.size}. They carry no hash and are in none of the counts; this number is not checked`);
   }
   const chained = [...all.values()].sort((a, b) => a.chain_seq - b.chain_seq);
-  chained.forEach((r, i) => {
-    if (i > 0) check(r.chain_seq !== chained[i - 1].chain_seq, `audit: rows ${chained[i - 1].id} and ${r.id} stand at the same position ${r.chain_seq}`);
-  });
+  const standing = new Map();
+  for (const r of chainedRows.values()) {
+    const place = `${r.environment ?? 'unknown'} ${r.chain_seq}`;
+    check(!standing.has(place), `audit: rows ${standing.get(place)} and ${r.id} stand at the same position ${r.chain_seq}`);
+    standing.set(place, r.id);
+  }
+  // The service keeps one report per check, stored after an allowed check of the
+  // same connection. Looked at over every row given, also those left out below:
+  // a report filed elsewhere or after the head must not go missing unseen.
+  const reportOf = new Map();
+  for (const r of chainedRows.values()) {
+    const h = read.get(r.id);
+    if (h.status !== 'outcome_reported') continue;
+    const target = h.metadata.outcome_for.toLowerCase(); // stored as the app spelled it
+    const source = chainedRows.get(target);
+    check(!reportOf.has(target), `audit: rows ${reportOf.get(target)} and ${r.id} both report an outcome for check ${target}`);
+    check(!source || (ALLOWED.includes(source.status) && source.chain_seq < r.chain_seq && source.connection_id === r.connection_id && source.environment === r.environment), `audit: row ${r.id} reports an outcome for row ${target}, which is not an earlier allowed check of its connection`);
+    reportOf.set(target, r.id);
+  }
   // The head is looked up by its id and by its position: another row there contradicts the file.
   const head = all.get(records.chain_head?.row_id);
   for (const r of [head, chained.find((x) => x.chain_seq === headSeq)]) {
@@ -511,21 +535,7 @@ function compareWithExport() {
       : 'rows between its first and last are missing (a filtered export, or a page left out)';
   if (!whole) notes.push(`audit: the export is not the whole stretch the file covers: ${why}. A row missing from both would not show here; export the whole app and environment without filters`);
 
-  // The service keeps one report per check, stored after an allowed check of the
-  // same connection. Looked at over the whole export: a report filed under
-  // another connection must not go missing unseen.
-  const reports = new Map();
-  const reportOf = new Map();
-  const mine = new Set(held);
-  for (const [i, h] of hashed.entries()) {
-    if (h.status !== 'outcome_reported') continue;
-    const target = h.metadata.outcome_for.toLowerCase(); // stored as the app spelled it
-    const source = all.get(target);
-    check(!reportOf.has(target), `audit: rows ${reportOf.get(target)} and ${h.ref.row_id} both report an outcome for check ${target}`);
-    check(!source || (ALLOWED.includes(source.status) && source.chain_seq < h.ref.chain_seq && source.connection_id === chain[i].connection_id), `audit: row ${h.ref.row_id} reports an outcome for row ${target}, which is not an earlier allowed check of its connection`);
-    reportOf.set(target, h.ref.row_id);
-    if (mine.has(h)) reports.set(target, h);
-  }
+  const reports = new Map(held.filter((h) => h.status === 'outcome_reported').map((h) => [h.metadata.outcome_for.toLowerCase(), h]));
   const checks = held.filter((h) => ALLOWED.includes(h.status)).map((h) => {
     const o = reports.get(h.ref.row_id);
     return { ...h.ref, scope: h.scope, outcome: o ? { reported: o.metadata.outcome, reported_at: o.ref.at, row_id: o.ref.row_id, chain_seq: o.ref.chain_seq, row_hash: o.ref.row_hash } : null };

@@ -5,7 +5,8 @@
  * again with a throwaway key). Each change must fail; the few that cannot be
  * seen are listed below with the reason. A changed export must fail on the row
  * itself: a count that no longer fits is not enough, because a file written to
- * match the changed export would have the count that fits.
+ * match the changed export would have the count that fits. A claim of another
+ * form (left out, a list, an object, position 0) must fail without an export.
  *
  *   node fixtures/sweep-revocation-summary.mjs
  */
@@ -29,7 +30,7 @@ function others(value, name) {
   const swap = { environment: ['test', 'unknown'], status: ['token_revoked', 'success', 'outcome_reported', 'brand_new'], connection_id: ['conn_fixture0002', 'conn_fixture0001'],
     outcome: ['executed', 'failed', 'unreported'], reported: ['executed', 'failed'], clock: ['application'], reason: ['scope_denied'], not_listed_because: ['app_reported_no_outcomes'] }[name] ?? [];
   const near = typeof value === 'string' ? [`${value}x`, '', value.replace(/\d(?=\D*$)/, (d) => (Number(d) + 1) % 10)]
-    : typeof value === 'number' ? [value + 1, value - 1, value + 1000, String(value)]
+    : typeof value === 'number' ? [value + 1, value - 1, value + 1000, String(value), 0, -1, 0.5]
       : typeof value === 'boolean' ? [!value] : value === null ? ['x', 0] : [];
   return [REMOVED, null, [value], {}, ...swap, ...near].filter((v) => v === REMOVED || JSON.stringify(v) !== JSON.stringify(value));
 }
@@ -71,7 +72,10 @@ const UNSEEN = [/^made_at$/, /^iat$/, /^limits(\.|$)/, /^records\.unchained_rows
     for (const v of others(node[key], key)) {
       const changed = structuredClone(claims);
       put(where.slice(0, -1).reduce((o, k) => o[k], changed), key, v);
-      jobs.push({ what: `claim ${where.join('.')} = ${show(v)}`, seen: !UNSEEN.some((u) => u.test(where.join('.'))), claims: changed });
+      const seen = !UNSEEN.some((u) => u.test(where.join('.')));
+      jobs.push({ what: `claim ${where.join('.')} = ${show(v)}`, seen, claims: changed });
+      const form = v === REMOVED || (typeof v === 'object' && v !== null) || (key === 'chain_seq' && v < 1);
+      if (form && (seen || !['limits', 'iat', 'made_at'].includes(where[0]))) jobs.push({ what: `claim ${where.join('.')} = ${show(v)}, no export`, seen: true, claims: changed, alone: true });
     }
     if (node[key] && typeof node[key] === 'object') walk(node[key], where);
   }
@@ -83,7 +87,7 @@ function run(job, n) {
   const file = path.join(dir, `${n}`);
   fs.writeFileSync(file, job.doc ? JSON.stringify(job.doc) : sign(job.claims));
   const args = job.doc ? [base, '--public-key', pem, '--audit', file]
-    : [file, '--public-key', pem, '--audit', fixture('summary-audit-export-both-environments.json'), '--ledger', fixture('summary-ledger.json')];
+    : job.alone ? [file, '--public-key', pem] : [file, '--public-key', pem, '--audit', fixture('summary-audit-export-both-environments.json'), '--ledger', fixture('summary-ledger.json')];
   return new Promise((resolve) => {
     execFile(process.execPath, [VERIFIER, ...args], (error, stdout, stderr) => {
       fs.unlinkSync(file);

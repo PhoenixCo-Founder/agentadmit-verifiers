@@ -159,6 +159,19 @@ expect 1 "summary: columns cut elsewhere in the same text"  $S fixtures/revocati
 expect 0 "summary: the same, a file that leaves the row out" $S fixtures/revocation-summary-fewer-in-flight.jwt $K --audit fixtures/summary-audit-export-shifted-columns.json
 says "1 rows of unclear connection left out"                "summary: the unclear row is told"
 lacks "every count and listed row"                          "summary: no whole match is claimed"
+expect 1 "summary: a check at position 0"                   $S fixtures/revocation-summary-position-zero.jwt $K
+says "claim allowed.at_or_after: not a count with its listed rows" "summary: the position is refused by its form"
+expect 1 "summary: a second report after the chain head"    $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-late-second-report.json
+says "both report an outcome for check"                     "summary: both reports are named"
+expect 0 "summary: a first report after the chain head"     $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-late-first-report.json
+says "every count and listed row of the audit chain matched in the audit export" "summary: it is left out of the counts"
+expect 1 "summary: held from the first row, a check gone"   $S fixtures/revocation-summary-orphan-from-start.jwt $K
+says "held from its first row, yet reports are counted whose check is no longer held" "summary: the impossible history is named"
+expect 2 "summary: an export of format 1"                   $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-format-1.json
+says "is an export of format 1"                             "summary: the format is named"
+expect 2 "summary: an empty --ledger is no check"           $S fixtures/revocation-summary-valid.jwt $K --ledger ""
+expect 2 "summary: --expect false is no check"              $S fixtures/revocation-summary-valid.jwt $K --expect false
+expect 2 "summary: --expect {} is no check"                 $S fixtures/revocation-summary-valid.jwt $K --expect '{}'
 expect 0 "summary: an export of both environments"          $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-both-environments.json
 says "every count and listed row of the audit chain matched in the audit export" "summary: the test chain is left out"
 expect 0 "summary: an export of a later format"             $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-newer.json
@@ -176,5 +189,7 @@ expect 1 "audit chain: an outcome column contradicts the hash" python3 verify_au
 expect 0 "audit chain: summary export fixture"          python3 verify_audit_chain.py fixtures/summary-audit-export.json
 expect 0 "consent chain: summary ledger fixture"        python3 verify_consent_chain.py fixtures/summary-ledger.json
 expect 0 "summary: every column and claim changed, one at a time" node fixtures/sweep-revocation-summary.mjs
+tail -4 /tmp/agentadmit-verifiers-out.txt
+expect 0 "summary: right files of 400 random histories pass" node fixtures/random-revocation-summary.mjs
 tail -4 /tmp/agentadmit-verifiers-out.txt
 exit $fail

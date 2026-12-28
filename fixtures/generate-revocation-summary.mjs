@@ -38,6 +38,11 @@
  *   summary-audit-export-array-column.json  its connection id as a list of one    FAIL (row), also for the file that leaves it out
  *   summary-audit-export-shifted-columns.json  the same hashed text cut into other columns  PASS for the file that leaves it out, with a note, never "every count"
  *   summary-audit-export-both-environments.json  a test chain beside the live one  PASS
+ *   revocation-summary-position-zero.jwt  signed, a check at position 0          FAIL without --audit
+ *   summary-audit-export-late-second-report.json  a second report for a check, stored after the file's chain head  FAIL (names both)
+ *   summary-audit-export-late-first-report.json  a first report stored after it    PASS
+ *   revocation-summary-orphan-from-start.jwt  held from the chain's first row, yet a report without its check  FAIL without --audit
+ *   summary-audit-export-format-1.json  an export from before outcome reports     refused, exit 2
  *   summary-audit-export-newer.json    an export of a later format_version         PASS, with a warning
  *   revocation-summary-listed-twice.jwt  signed, one check listed at two positions FAIL without --audit
  *   summary-audit-export-filtered.json this connection's rows only                 PASS, with a note
@@ -107,7 +112,7 @@ const refused1 = row(11, 'token_revoked', 'notes:write');
 const refused2 = row(12, 'token_revoked', 'notes:write');
 const refused3 = row(13, 'token_revoked', 'notes:write');
 const head = row(14, 'success', 'notes:write', { conn: 'conn_fixture0002' });
-row(20, 'token_revoked', 'notes:write'); // stored after the file was made
+const afterFile = row(20, 'token_revoked', 'notes:write'); // stored after the file was made
 
 const page = (list) => ({ format_version: 2, app_id: APP, rows: list, count: list.length, next_cursor: null, verifier: VERIFIER });
 writeJson('summary-audit-export.json', page(rows));
@@ -160,6 +165,18 @@ writeJson('summary-audit-export-array-column.json', page(flight2As({ connection_
   });
   writeJson('summary-audit-export-both-environments.json', page([...testRows, ...rows]));
 }
+// One more row, stored after the file was made: a report on `target`.
+const reportedLater = (target) => {
+  const metadata = { outcome: 'failed', outcome_for: target.id, status_class: null };
+  const columns = { id: '3000abcd-0000-4000-8000-000000000998', chain_seq: afterFile.chain_seq + 1 };
+  const text = slowReport.chain_input.replace(slowReport.id, columns.id).replace(`\n${slowReport.chain_seq}\n`, `\n${columns.chain_seq}\n`)
+    .replace(JSON.stringify(slowReport.metadata), JSON.stringify(metadata)).split('\n').slice(0, -2);
+  const chain_input = [...text, time(21), afterFile.row_hash].join('\n');
+  return page([...rows, { ...slowReport, ...columns, metadata, outcome: 'failed', outcome_for: target.id, status_class: null, timestamp: time(21).replace('Z', '+00:00'), prev_hash: afterFile.row_hash, row_hash: sha256hex(chain_input), chain_input }]);
+};
+writeJson('summary-audit-export-late-second-report.json', reportedLater(done));
+writeJson('summary-audit-export-late-first-report.json', reportedLater(openOld));
+writeJson('summary-audit-export-format-1.json', { ...page(rows.map(({ outcome: _o, outcome_for: _f, status_class: _s, ...r }) => r)), format_version: 1 });
 writeJson('summary-audit-export-newer.json', { ...page(rows), format_version: 3 });
 
 // ---- the consent trail row of the revoke ----
@@ -235,6 +252,12 @@ writeText('revocation-summary-overlapping-refusals.jwt', sign(edit((c) => {
   c.refused_after.by_reason.push({ reason: 'token_expired', count: 1, first: middle, last: middle });
 })));
 writeText('revocation-summary-crowded-before.jwt', sign(edit((c) => { c.allowed.before.count += 9; c.allowed.before.unresolved.named_no_scope += 9; c.allowed.before.last.chain_seq = 9; c.allowed.before.unresolved.rows = [c.allowed.before.last]; c.allowed.before.unresolved.listed = 1; c.allowed.before.reported_after_revoke.rows = []; c.allowed.before.reported_after_revoke.listed = 0; })));
+writeText('revocation-summary-position-zero.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[0].chain_seq = 0; })));
+writeText('revocation-summary-orphan-from-start.jwt', sign(edit((c) => {
+  c.records.reports_without_check = 1;
+  c.allowed.outcomes_reported.executed = 1;
+  c.allowed.before.unresolved.named_no_scope = 2; // the check counted as a second one without a scope
+})));
 writeText('revocation-summary-no-such-day.jwt', sign(edit((c) => { c.revoke.revoked_at = '2026-02-30T12:00:10.000Z'; })));
 // One check at two positions, every count still adding up.
 writeText('revocation-summary-listed-twice.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[1].row_id = flight1.id; })));
