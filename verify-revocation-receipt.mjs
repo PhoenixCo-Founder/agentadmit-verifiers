@@ -51,6 +51,9 @@ const args = process.argv.slice(2);
 const VALUE_FLAGS = new Set(['--public-key', '--keys', '--ledger', '--expect', '--issuer']);
 const usage = 'usage: node verify-revocation-receipt.mjs <receipt|-> (--public-key key.pem | --keys signing-keys.json) [--ledger consent-export.json] [--expect json] [--issuer url]';
 function unusable(message) { console.error(message); process.exit(2); }
+/** One printed line stays one line: a label from an unsigned part of the input
+ * could hold a line break and read as another result. */
+const say = (line) => console.log(line.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
 // An argument that is dropped (no value, given twice, unknown) would skip a
 // check that was asked for, so each of these ends here.
 const opts = {};
@@ -73,6 +76,15 @@ const ISSUER = opt('--issuer') ?? 'https://agentadmit.com';
 
 const raw = (src === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(src, 'utf8')).trim();
 const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+
+/** A UTC time that exists: February 30 would parse as March 2, so the parsed
+ * time must read the same again. */
+function isTime(v) {
+  const m = typeof v === 'string' && /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d{1,6})?Z$/.exec(v);
+  if (!m) return false;
+  const parsed = new Date(`${m[1]}Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(m[1]);
+}
 
 /** The bytes of one part of a compact JWS, or an error: Node skips characters
  * that are not base64url, and other readers do not. */
@@ -103,7 +115,7 @@ function wrongAnswer(entry) {
   if (receipt !== null) return 'it carries neither a receipt nor null in its place';
   return UNAVAILABLE.includes(reason) ? null : `it carries no receipt, and the reason given is ${reason === undefined ? 'missing' : `${JSON.stringify(reason)}, which is none of ${UNAVAILABLE.join(', ')}`}`;
 }
-function refuse(message) { console.log(`FAIL: ${message}`); process.exit(1); }
+function refuse(message) { say(`FAIL: ${message}`); process.exit(1); }
 if (raw.startsWith('{')) {
   let body;
   try { body = JSON.parse(raw); } catch { unusable('the input starts like a JSON answer and is not JSON'); }
@@ -137,11 +149,11 @@ if (raw.startsWith('{')) {
         if (typeof other === 'string') refuse(`the receipt of ${r.connection_id}: ${other}`);
         const named = other.claims.connection_id;
         if (named !== r.connection_id) refuse(`the answer names connection ${r.connection_id}, its receipt names ${named}`);
-        console.log(`note: ${r.connection_id}: not asked for, its receipt was not verified`);
+        say(`note: ${r.connection_id}: not asked for, its receipt was not verified`);
         continue;
       }
       if (r.revocation_receipt) receipts.push({ jws: r.revocation_receipt, connection_id: r.connection_id });
-      else console.log(`note: ${r.connection_id}: no receipt (${r.revocation_receipt_unavailable})`);
+      else say(`note: ${r.connection_id}: no receipt (${r.revocation_receipt_unavailable})`);
     }
   } else if (single.length) {
     const wrong = wrongAnswer(body);
@@ -153,7 +165,7 @@ if (raw.startsWith('{')) {
 } else {
   receipts.push({ jws: raw, connection_id: null });
 }
-if (receipts.length === 0) { console.log('FAIL: no revocation receipt found in the input'); process.exit(1); }
+if (receipts.length === 0) { say('FAIL: no revocation receipt found in the input'); process.exit(1); }
 
 // ---- keys ----
 function loadKeys() {
@@ -180,7 +192,7 @@ if (opt('--ledger')) {
   const doc = JSON.parse(fs.readFileSync(opt('--ledger'), 'utf8'));
   ledger = Array.isArray(doc) ? doc : doc.events;
   ledgerApp = doc.app_id;
-  if (!Array.isArray(ledger)) { console.log('FAIL: --ledger has no events[]; pass the body of GET /api/v1/consent/export'); process.exit(2); }
+  if (!Array.isArray(ledger)) { say('FAIL: --ledger has no events[]; pass the body of GET /api/v1/consent/export'); process.exit(2); }
 }
 
 /** chain_input v1 of a consent event (the database trigger's format):
@@ -227,7 +239,7 @@ function verifyOne({ jws, connection_id: labelled }) {
   if (claims.environment && !['live', 'test'].includes(claims.environment)) fails.push(`claim environment ${JSON.stringify(claims.environment)} is not live or test`);
   if (claims.ledger_row_hash && !/^[0-9a-f]{64}$/.test(claims.ledger_row_hash)) fails.push('claim ledger_row_hash is not 64 lowercase hex characters');
   if (claims.request_id && !/^rrq_[A-Za-z0-9]{24}$/.test(claims.request_id)) fails.push('claim request_id is not rrq_ plus 24 base62 characters');
-  if (claims.revoked_at && Number.isNaN(Date.parse(claims.revoked_at))) fails.push('claim revoked_at is not a timestamp');
+  if (claims.revoked_at && !isTime(claims.revoked_at)) fails.push('claim revoked_at is not a UTC time, or names a day or an hour that does not exist');
   if ('scopes' in claims || 'sub' in claims) fails.push('payload carries scopes or sub: this is not a revocation receipt');
   if (keys.appId && claims.app_id && keys.appId !== claims.app_id) fails.push(`--keys are for app ${keys.appId}, the receipt names app ${claims.app_id}`);
 
@@ -274,14 +286,14 @@ let failed = 0;
 for (const r of receipts) {
   const { fails, notes, claims } = verifyOne(r);
   const label = claims?.connection_id ?? r.connection_id ?? 'receipt';
-  for (const n of notes) console.log(`note: ${label}: ${n}`);
+  for (const n of notes) say(`note: ${label}: ${n}`);
   if (fails.length) {
     failed++;
-    console.log(`FAIL: ${label}`);
-    for (const f of fails) console.log(`  - ${f}`);
+    say(`FAIL: ${label}`);
+    for (const f of fails) say(`  - ${f}`);
   } else {
-    console.log(`PASS: ${label}: signed record that app ${claims.app_id} (${claims.environment}) revoked this connection at ${claims.revoked_at}, by ${claims.revoked_by}${claims.pending_exchange ? ', before the agent exchanged its one-time token' : ''}; ledger row ${claims.ledger_event_id}${ledger ? ' found, hash recomputed and matched' : ' (not checked: pass --ledger)'}`);
+    say(`PASS: ${label}: signed record that app ${claims.app_id} (${claims.environment}) revoked this connection at ${claims.revoked_at}, by ${claims.revoked_by}${claims.pending_exchange ? ', before the agent exchanged its one-time token' : ''}; ledger row ${claims.ledger_event_id}${ledger ? ' found, hash recomputed and matched' : ' (not checked: pass --ledger)'}`);
   }
 }
-console.log('Ceiling: this is a signed record of when the app revoked the agent\'s access, not proof the agent stopped; a call already past verification when the revoke landed still finishes.');
+say('Ceiling: this is a signed record of when the app revoked the agent\'s access, not proof the agent stopped; a call already past verification when the revoke landed still finishes.');
 process.exit(failed ? 1 : 0);

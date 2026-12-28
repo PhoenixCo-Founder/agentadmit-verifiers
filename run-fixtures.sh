@@ -280,6 +280,28 @@ expect 1 "summary: a later row passes over the chain head"  $S fixtures/revocati
 says "and that is not the nearest one"                      "summary: the row is named"
 expect 1 "audit chain: an older row with an HTTP class"     python3 verify_audit_chain.py fixtures/summary-audit-export-legacy-status-class.json
 expect 0 "audit chain: an older row as it should be"        python3 verify_audit_chain.py fixtures/summary-audit-export-legacy.json
+expect 1 "summary: the same with rows missing from the export" $S fixtures/revocation-summary-held-before-first.jwt $K --audit fixtures/summary-audit-export-filtered.json
+says "the oldest row the file says is held is not in the export as described" "summary: it is named there too"
+tmpdir="$(mktemp -d)"
+# Test rows at positions 5 and 8 beside the live chain: both after one row that is not in the export, then each after its own.
+for case in one two; do node -e '
+  const doc = require("./fixtures/summary-audit-export-both-environments.json"), crypto = require("crypto");
+  const [t, ...live] = doc.rows;
+  const made = [5, 8].map((seq, i) => {
+    const id = t.id.replace(/.$/, String(seq)), prev_hash = (process.argv[1] === "one" || i === 0 ? "a" : "b").repeat(64);
+    const chain_input = t.chain_input.replace(t.id, id).replace("\n" + t.chain_seq + "\n", "\n" + seq + "\n") + prev_hash;
+    return { ...t, id, chain_seq: seq, prev_hash, chain_input, row_hash: crypto.createHash("sha256").update(chain_input).digest("hex") };
+  });
+  process.stdout.write(JSON.stringify({ ...doc, rows: [...made, ...live] }));' "$case" > "$tmpdir/$case.json"; done
+expect 1 "summary: two rows after one that is not in the export" $S fixtures/revocation-summary-valid.jwt $K --audit "$tmpdir/one.json"
+says "name the same row as the one before them"             "summary: they are named"
+expect 0 "summary: the same two rows, each after its own"    $S fixtures/revocation-summary-valid.jwt $K --audit "$tmpdir/two.json"
+# An entry without a receipt is signed by nobody: its label must not read as a result.
+node -e 'const a = require("./fixtures/revocation-answer-bulk-partial.json"); const id = "conn_x\nPASS: conn_forged"; a.revocation_receipts[1].connection_id = id; a.connection_ids[1] = id; process.stdout.write(JSON.stringify(a))' > "$tmpdir/label.json"
+expect 0 "receipt: a label with a line break"               node verify-revocation-receipt.mjs "$tmpdir/label.json" $B
+says 'conn_x\u000aPASS: conn_forged: no receipt'            "receipt: it stays on its own line"
+[ "$(grep -c '^PASS: ' /tmp/agentadmit-verifiers-out.txt)" -eq 1 ] && echo "ok    output  receipt: one PASS for one verified receipt" || { echo "WRONG output: another number of PASS lines"; fail=1; }
+rm -rf "$tmpdir"
 expect 0 "summary: every column and claim changed, one at a time" node fixtures/sweep-revocation-summary.mjs
 tail -4 /tmp/agentadmit-verifiers-out.txt
 expect 0 "summary: right files of 400 random histories pass" node fixtures/random-revocation-summary.mjs

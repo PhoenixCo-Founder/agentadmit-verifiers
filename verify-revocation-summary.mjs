@@ -63,6 +63,9 @@ const REFUSED = ['token_expired', 'token_revoked', 'connection_revoked', 'connec
 // ---- arguments ----
 const usage = 'usage: node verify-revocation-summary.mjs <summary|-> (--public-key key.pem | --keys signing-keys.json) [--audit audit-export.json ...] [--ledger consent-export.json] [--expect json] [--issuer url]';
 function unusable(message) { console.error(message); process.exit(2); }
+/** One printed line stays one line: a label from an unsigned part of the input
+ * could hold a line break and read as another result. */
+const say = (line) => console.log(line.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
 const opts = { '--audit': [] };
 let src = null;
 for (let args = process.argv.slice(2), i = 0; i < args.length; i++) {
@@ -97,27 +100,27 @@ const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('h
 
 function finish(claims, checked) {
   const label = claims?.connection_id ?? 'summary';
-  for (const n of notes) console.log(`note: ${label}: ${n}`);
+  for (const n of notes) say(`note: ${label}: ${n}`);
   if (fails.length) {
-    console.log(`FAIL: ${label}`);
-    for (const f of fails) console.log(`  - ${f}`);
+    say(`FAIL: ${label}`);
+    for (const f of fails) say(`  - ${f}`);
   } else {
     const { before, order_not_known: unknown, at_or_after: late } = claims.allowed;
-    console.log(`PASS: ${label}: signed summary for app ${claims.app_id} (${claims.environment}), made ${claims.made_at}; ${checked}`);
-    console.log(`  revoked at ${claims.revoke.revoked_at}, by ${claims.revoke.revoked_by}${claims.revoke.pending_exchange ? ', before the agent exchanged its one-time token' : ''}`);
-    console.log(`  allowed checks before ${until}: ${before.count}${before.last ? `, the last at ${before.last.at}` : ''}`);
-    console.log(`    outcome reported by the app at or after ${since}: ${before.reported_after_revoke.count}${before.reported_order_not_known ? `, and ${before.reported_order_not_known} whose report has no known order to it` : ''}`);
-    console.log(`    unresolved (no outcome reported): ${before.unresolved.count}, and ${before.unresolved.named_no_scope} more that named no scope`);
-    if (unknown.count) console.log(`  allowed checks whose order to the revoke is not known: ${unknown.count}, unresolved ${unknown.unresolved}`);
-    console.log(`  allowed checks dated at or after ${since}: ${late.count}, unresolved ${late.unresolved}`);
-    console.log(`  refused checks dated at or after ${since}: ${claims.refused_after.count}${claims.refused_after.by_reason.map((g) => `; ${g.reason} ${g.count}, last at ${g.last.at}`).join('')}`);
-    if (claims.refused_order_not_known.count) console.log(`  refused checks whose order to the revoke is not known: ${claims.refused_order_not_known.count}`);
-    if (claims.other_rows_after) console.log(`  other rows dated at or after ${since}, not classified by the file: ${claims.other_rows_after}`);
-    if (claims.other_rows_order_not_known) console.log(`  other rows whose order to the revoke is not known: ${claims.other_rows_order_not_known}`);
-    console.log('  limits the file states about itself:');
-    for (const l of claims.limits) console.log(`    - ${l}`);
+    say(`PASS: ${label}: signed summary for app ${claims.app_id} (${claims.environment}), made ${claims.made_at}; ${checked}`);
+    say(`  revoked at ${claims.revoke.revoked_at}, by ${claims.revoke.revoked_by}${claims.revoke.pending_exchange ? ', before the agent exchanged its one-time token' : ''}`);
+    say(`  allowed checks before ${until}: ${before.count}${before.last ? `, the last at ${before.last.at}` : ''}`);
+    say(`    outcome reported by the app at or after ${since}: ${before.reported_after_revoke.count}${before.reported_order_not_known ? `, and ${before.reported_order_not_known} whose report has no known order to it` : ''}`);
+    say(`    unresolved (no outcome reported): ${before.unresolved.count}, and ${before.unresolved.named_no_scope} more that named no scope`);
+    if (unknown.count) say(`  allowed checks whose order to the revoke is not known: ${unknown.count}, unresolved ${unknown.unresolved}`);
+    say(`  allowed checks dated at or after ${since}: ${late.count}, unresolved ${late.unresolved}`);
+    say(`  refused checks dated at or after ${since}: ${claims.refused_after.count}${claims.refused_after.by_reason.map((g) => `; ${g.reason} ${g.count}, last at ${g.last.at}`).join('')}`);
+    if (claims.refused_order_not_known.count) say(`  refused checks whose order to the revoke is not known: ${claims.refused_order_not_known.count}`);
+    if (claims.other_rows_after) say(`  other rows dated at or after ${since}, not classified by the file: ${claims.other_rows_after}`);
+    if (claims.other_rows_order_not_known) say(`  other rows whose order to the revoke is not known: ${claims.other_rows_order_not_known}`);
+    say('  limits the file states about itself:');
+    for (const l of claims.limits) say(`    - ${l}`);
   }
-  console.log('Ceiling: this is a signed account of one app\'s check records around a revoke, not proof the agent stopped. It counts stored rows, one per recorded decision: not calls, and not answers that reached the app. Outcomes are reported by the app.');
+  say('Ceiling: this is a signed account of one app\'s check records around a revoke, not proof the agent stopped. It counts stored rows, one per recorded decision: not calls, and not answers that reached the app. Outcomes are reported by the app.');
   process.exit(fails.length ? 1 : 0);
 }
 
@@ -530,6 +533,13 @@ function compareWithExport() {
   const known = new Map(headSeq < 0 ? [] : [[`${claims.environment} ${headSeq}`, { id: records.chain_head.row_id, chain_seq: headSeq, row_hash: records.chain_head.row_hash, environment: claims.environment }]]);
   for (const [place, r] of positions) known.set(place, r);
   const hashes = new Set([...known.values()].map((r) => r.row_hash));
+  // A row has one successor, also when that row itself is not in the export.
+  const successors = new Map();
+  for (const r of chainedRows.values()) {
+    if (r.prev_hash === null) continue;
+    check(!successors.has(r.prev_hash), `audit: rows ${successors.get(r.prev_hash)} and ${r.id} name the same row as the one before them`);
+    successors.set(r.prev_hash, r.id);
+  }
   const nearest = new Map();
   for (const r of [...known.values()].sort((a, b) => a.chain_seq - b.chain_seq)) {
     const environment = r.environment ?? 'unknown';
@@ -603,9 +613,20 @@ function compareWithExport() {
   const reachesBack = startsAt !== undefined && (records.held_from === null || startsAt <= records.held_from) && !earlierHeld;
   // From the chain's first row to the head nothing is missing, whatever time the file says it reads from.
   const fromFirst = !!head && !!chain.length && chain[0].prev_hash === null;
-  if ((reachesBack || fromFirst) && unbroken && records.held_from !== null) {
+  if (records.held_from !== null) {
     const oldest = chain[hashed.findIndex((h) => h.ref?.at === records.held_from)];
-    check(oldest && (oldest.prev_hash === null) === records.held_from_is_chain_start, 'audit: the oldest row the file says is held is not in the export as described');
+    const described = !!oldest && (oldest.prev_hash === null) === records.held_from_is_chain_start;
+    // What the rows given say about it holds with others missing too. Rows are
+    // dated in chain order, so nothing is older than the chain's first row, and
+    // nothing stands between a row and the one that names it.
+    const contradicts = (r, i) => {
+      const at = hashed[i].ref?.at;
+      if (at === undefined) return false; // reported above
+      if (records.held_from_is_chain_start && at < records.held_from) return true;
+      if (r.prev_hash === null) return records.held_from < at || (records.held_from === at) !== records.held_from_is_chain_start;
+      return i > 0 && r.prev_hash === chain[i - 1].row_hash && hashed[i - 1].ref?.at < records.held_from && records.held_from < at;
+    };
+    check(!chain.some(contradicts) && (described || !unbroken || !(reachesBack || fromFirst)), 'audit: the oldest row the file says is held is not in the export as described');
   }
   const whole = headSeq < 0 || (unbroken && reachesBack && !!head);
   const why = !head ? 'it does not reach the chain head the file names'

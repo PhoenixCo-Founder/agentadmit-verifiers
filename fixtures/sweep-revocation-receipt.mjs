@@ -70,8 +70,13 @@ each('partial bulk answer', partial, beside, (doc) => ({ input: doc }));
 // (the row is stored after it), when the receipt was signed, and whether the
 // agent had already exchanged its token. Another number, time or yes/no there
 // has the right form; anything else must fail.
-const FREE = { revoked_at: (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v)), iat: (v) => typeof v === 'number', pending_exchange: (v) => typeof v === 'boolean' };
+const FREE = { revoked_at: (v) => typeof v === 'string' && /^2026-12-15T21:00:00\.00\dZ$/.test(v), iat: (v) => typeof v === 'number', pending_exchange: (v) => typeof v === 'boolean' };
 each('claim', claims, (w, v) => !!FREE[w]?.(v), (doc) => ({ input: sign(header, doc) }));
+// Written out by hand, not asked of the date parser the verifier uses.
+for (const [at, exists] of [['2026-02-30T12:00:10.000Z', false], ['2027-02-29T12:00:10.000Z', false], ['2026-04-31T12:00:10.000Z', false], ['2026-12-15T24:00:00.000Z', false], ['2026-12-15T21:60:00.000Z', false],
+  ['2026-12-15', false], ['December 15, 2026', false], ['2028-02-29T12:00:10.000Z', true], ['2026-12-15T21:00:00.123456Z', true]]) {
+  jobs.push({ what: `claim revoked_at = ${at}`, seen: !exists, right: exists, input: sign(header, { ...claims, revoked_at: at }) });
+}
 each('header', header, () => false, (doc) => ({ input: sign(doc, claims), keys: true }));
 // The verifier reads the hashed text, so a readable copy beside it that says
 // something else is told in a note or not at all; id, hash and text count.
@@ -106,7 +111,7 @@ await Promise.all(Array.from({ length: Math.max(4, os.availableParallelism?.() ?
     const n = next++;
     const r = await run(jobs[n], n);
     if (r.code !== 0) failed++;
-    if (r.crashed || (r.seen && r.code === 0)) wrong.push(r);
+    if (r.crashed || (r.seen && r.code === 0) || (r.right && r.code !== 0)) wrong.push(r);
   }
 }));
 for (const r of wrong) console.log(`${r.crashed ? 'CRASHED or a right one refused' : 'NOT SEEN'}: ${r.what}${r.crashed ? `\n${r.out}` : ''}`);

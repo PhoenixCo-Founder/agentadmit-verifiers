@@ -6,7 +6,9 @@
  * out the summary of each from the plain rows, and runs the verifier without an
  * export and with one. Then one in-flight or refused check is taken out of the
  * file, its counts made to fit, and the export must show it. An export filtered
- * to the connection must pass too, and not as the whole one. The seeds are
+ * to the connection must pass too, and not as the whole one; so must one with
+ * some other rows left out, and there a wrong held_from must show beside the
+ * chain's first row. The seeds are
  * fixed, so a failure can be run again.
  *
  *   node fixtures/random-revocation-summary.mjs [histories]
@@ -191,6 +193,20 @@ await Promise.all(Array.from({ length: Math.max(4, os.availableParallelism?.() ?
     if (own.rows.some((r) => rowsHeld.includes(r.id))) {
       const part = await run(`${seed}-own`, claims, own);
       if (part.code !== 0 || (gone && !sameTimeStart(exported.rows, own.rows, rowsHeld) && part.out.includes('every count and listed row'))) wrong.push(`seed ${seed}, filtered export: a right file fails or a part passes as the whole\n${part.out}`);
+    }
+    // Some rows of the other connection gone: still right. Then held_from is
+    // told wrong, and the chain's first row, when it is given, must show it.
+    const random = numbers(seed + 100000);
+    const some = { ...exported, rows: exported.rows.filter((r) => r.connection_id === MINE || random() < 0.5) };
+    if (some.rows.some((r) => rowsHeld.includes(r.id))) {
+      const part = await run(`${seed}-some`, claims, some);
+      if (part.code !== 0) wrong.push(`seed ${seed}, some rows left out: a right file fails\n${part.out}`);
+      if (some.rows.some((r) => rowsHeld.includes(r.id) && r.prev_hash === null)) {
+        for (const records of [{ held_from: stamp(99), held_from_is_chain_start: false }, { held_from: stamp(99) }, { held_from_is_chain_start: false }]) {
+          const told = await run(`${seed}-told`, { ...claims, records: { ...claims.records, ...records } }, some);
+          if (told.code !== 1) wrong.push(`seed ${seed}: ${JSON.stringify(records)} passes beside the chain's first row\n${told.out}`);
+        }
+      }
     }
     if (short) {
       const less = await run(`${seed}-short`, short, exported);
