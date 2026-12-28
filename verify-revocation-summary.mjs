@@ -132,12 +132,21 @@ if (raw.startsWith('{')) {
   answerConnection = body.connection_id ?? null;
   raw = body.revocation_summary;
 }
+/** The bytes of one part of a compact JWS, or an error: Node skips characters
+ * that are not base64url, and other readers do not. */
+function b64uPart(part) {
+  const bytes = Buffer.from(part, 'base64url');
+  if (!part || bytes.toString('base64url') !== part) throw new Error('not base64url');
+  return bytes;
+}
 const parts = raw.split('.');
+let signature;
 let header, claims;
 try {
   if (parts.length !== 3) throw new Error();
-  header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-  claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  header = JSON.parse(b64uPart(parts[0]).toString('utf8'));
+  claims = JSON.parse(b64uPart(parts[1]).toString('utf8'));
+  signature = b64uPart(parts[2]);
   if (!header || !claims || typeof header !== 'object' || typeof claims !== 'object') throw new Error();
 } catch { unusable('not a compact JWS with a JSON header and payload'); }
 
@@ -162,7 +171,7 @@ if (opts['--public-key']) {
 }
 if (key) {
   check(key.asymmetricKeyType === 'rsa'
-    && crypto.verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), key, Buffer.from(parts[2], 'base64url')),
+    && crypto.verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), key, signature),
   'signature does not verify with the app public key');
 }
 // Nothing in a file nobody signed is worth working through.
@@ -188,8 +197,8 @@ function micros(v) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(m[1]) ? `${m[1]}.${(m[2] ?? '').padEnd(6, '0')}Z` : null;
 }
 const isMicros = (v) => micros(v) !== null && micros(v) === v;
-const isRef = (r) => !!r && isStr(r.row_id) && isSeq(r.chain_seq) && isHash(r.row_hash) && isMicros(r.at);
-const isOutcome = (o) => o === null || (!!o && OUTCOMES.includes(o.reported) && isMicros(o.reported_at) && isStr(o.row_id) && isSeq(o.chain_seq) && isHash(o.row_hash));
+const isRef = (r) => !!r && isRowId(r.row_id) && isSeq(r.chain_seq) && isHash(r.row_hash) && isMicros(r.at);
+const isOutcome = (o) => o === null || (!!o && OUTCOMES.includes(o.reported) && isMicros(o.reported_at) && isRowId(o.row_id) && isSeq(o.chain_seq) && isHash(o.row_hash));
 const isEntry = (r) => isRef(r) && (r.scope === null || isStr(r.scope)) && isOutcome(r.outcome);
 const isList = (g) => !!g && isCount(g.count) && Array.isArray(g.rows) && g.listed === g.rows.length && g.listed <= g.count && g.rows.every(isEntry);
 
@@ -205,7 +214,7 @@ const shape = [
   check(isMicros(claims.made_at), 'claim made_at is not a UTC time with microseconds'),
   check(typeof claims.iat === 'number', 'claim iat missing or not a number'),
   check(!!revoke && micros(revoke.revoked_at) && REVOKED_BY.includes(revoke.revoked_by) && ['database', 'application'].includes(revoke.clock) && typeof revoke.pending_exchange === 'boolean', 'claim revoke is not in the v1 form'),
-  check(revoke?.trail_row === null || (isStr(revoke?.trail_row?.row_id) && (revoke.trail_row.row_hash === null || isHash(revoke.trail_row.row_hash)) && isMicros(revoke.trail_row.at)), 'claim revoke.trail_row is not in the v1 form'),
+  check(revoke?.trail_row === null || (isRowId(revoke?.trail_row?.row_id) && (revoke.trail_row.row_hash === null || isHash(revoke.trail_row.row_hash)) && isMicros(revoke.trail_row.at)), 'claim revoke.trail_row is not in the v1 form'),
   check(!!records && (records.chain_head === null || isRef({ ...records.chain_head, at: claims.made_at }))
     && (records.held_from === null || isMicros(records.held_from)) && [true, false, null].includes(records.held_from_is_chain_start)
     && isCount(records.unchained_rows) && isCount(records.reports_without_check), 'claim records is not in the v1 form'),
@@ -264,8 +273,10 @@ if (lo === hi) check(unknown.count + before.reported_order_not_known + refusedUn
 const claimed = total + refused.count + refusedUnknown.count + claims.other_rows_after + claims.other_rows_order_not_known;
 if (records.chain_head === null) check(records.held_from === null, 'the file names no chain head, yet it says rows are held');
 if (records.held_from === null) check(claimed + records.reports_without_check === 0, 'the file says no row is held, yet it counts some');
-if (records.held_from_is_chain_start && !records.unchained_rows) check(records.reports_without_check === 0, 'the file says the chain is held from its first row, yet reports are counted whose check is no longer held');
-if (revoke.pending_exchange) check(claimed === 0, 'the grant was cancelled before use, yet the file holds checks');
+// The check such a report speaks of can be from before the audit chain: then it
+// had no position, so no place in the chain has to be left for it.
+if (records.reports_without_check) notes.push(`outcome reports whose check is no longer held: ${records.reports_without_check}. Such a check may have been from before the audit chain`);
+if (revoke.pending_exchange) check(claimed + records.reports_without_check + records.unchained_rows === 0, 'the grant was cancelled before use, yet the file holds checks or reports on them');
 
 function checkRows(name, rows, { place, order, extra = () => true }) {
   rows.forEach((r, i) => {

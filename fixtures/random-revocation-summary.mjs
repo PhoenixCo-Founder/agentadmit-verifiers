@@ -111,7 +111,7 @@ function history(seed) {
   const head = made.at(-1);
   const claims = {
     type: 'agentadmit.revocation_summary.v1', iss: 'https://agentadmit.com', app_id: APP, connection_id: MINE, environment: 'live', made_at: stamp(900000),
-    revoke: { revoked_at: stamp(revoked), revoked_by: 'app_api_key', clock: database ? 'database' : 'application', trail_row: trail === null ? null : { row_id: 'trail', row_hash: null, at: stamp(trail) }, pending_exchange: false },
+    revoke: { revoked_at: stamp(revoked), revoked_by: 'app_api_key', clock: database ? 'database' : 'application', trail_row: trail === null ? null : { row_id: 'c0000000-0000-4000-8000-000000000001', row_hash: null, at: stamp(trail) }, pending_exchange: false },
     records: {
       chain_head: head ? { row_id: head.id, chain_seq: head.chain_seq, row_hash: head.row_hash } : null,
       held_from: held.length ? stamp(held[0].tick) : null, held_from_is_chain_start: held.length ? held[0].chain_seq === 1 : null, unchained_rows: 0,

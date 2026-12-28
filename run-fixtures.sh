@@ -165,8 +165,8 @@ expect 1 "summary: a second report after the chain head"    $S fixtures/revocati
 says "both report an outcome for check"                     "summary: both reports are named"
 expect 0 "summary: a first report after the chain head"     $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-late-first-report.json
 says "every count and listed row of the audit chain matched in the audit export" "summary: it is left out of the counts"
-expect 1 "summary: held from the first row, a check gone"   $S fixtures/revocation-summary-orphan-from-start.jwt $K
-says "held from its first row, yet reports are counted whose check is no longer held" "summary: the impossible history is named"
+expect 0 "summary: held from the first row, a check gone"   $S fixtures/revocation-summary-orphan-from-start.jwt $K
+says "may have been from before the audit chain"            "summary: the check can be from before the chain, and is told"
 expect 1 "summary: another row between two neighbours"      $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-other-middle.json
 says "at position 116 does not follow row"                  "summary: the broken link is named"
 expect 1 "summary: the row after the head names another"    $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-other-successor.json
@@ -251,6 +251,19 @@ expect 1 "summary: a second first row after the head"       $S fixtures/revocati
 says "names no earlier row, yet its chain has one"          "summary: the row is named"
 expect 1 "summary: an older row with an HTTP class"         $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-legacy-status-class.json
 says "the status_class column speaks of an outcome"         "summary: the column is named"
+expect 1 "summary: one check twice, the second in upper case" $S fixtures/revocation-summary-listed-twice-upper-case.jwt $K
+expect 0 "summary: a grant cancelled before use"            $S fixtures/revocation-summary-cancelled.jwt $K
+expect 1 "summary: cancelled before use, a report counted"  $S fixtures/revocation-summary-cancelled-with-report.jwt $K
+says "yet the file holds checks or reports on them"         "summary: the contradiction is named"
+expect 1 "audit chain: a report on itself, its id without hyphens" python3 verify_audit_chain.py fixtures/summary-audit-export-self-report-bare.json
+says "8-4-4-4-12"                                           "audit chain: the spelling is named"
+expect 1 "receipt: an entry not asked for is mislabelled"   node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk-mislabelled.json $B --expect '{"connection_id":"conn_fixture0001"}'
+says "its receipt names conn_fixture0001"                   "receipt: it is named"
+tmpdir="$(mktemp -d)"
+printf '%s!' "$(cat fixtures/revocation-receipt-valid.jwt)" > "$tmpdir/r.jwt"; printf '%s!' "$(cat fixtures/revocation-summary-valid.jwt)" > "$tmpdir/s.jwt"
+expect 1 "receipt: a character that is not base64url"       node verify-revocation-receipt.mjs "$tmpdir/r.jwt" $B
+expect 2 "summary: a character that is not base64url"       $S "$tmpdir/s.jwt" $K
+rm -rf "$tmpdir"
 expect 0 "summary: every column and claim changed, one at a time" node fixtures/sweep-revocation-summary.mjs
 tail -4 /tmp/agentadmit-verifiers-out.txt
 expect 0 "summary: right files of 400 random histories pass" node fixtures/random-revocation-summary.mjs

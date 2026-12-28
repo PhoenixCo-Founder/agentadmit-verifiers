@@ -41,7 +41,7 @@
  *   revocation-summary-position-zero.jwt  signed, a check at position 0          FAIL without --audit
  *   summary-audit-export-late-second-report.json  a second report for a check, stored after the file's chain head  FAIL (names both)
  *   summary-audit-export-late-first-report.json  a first report stored after it    PASS
- *   revocation-summary-orphan-from-start.jwt  held from the chain's first row, yet a report without its check  FAIL without --audit
+ *   revocation-summary-orphan-from-start.jwt  held from the chain's first row, a report whose check is gone  PASS (it can be from before the chain) without --audit
  *   summary-audit-export-format-1.json  an export from before outcome reports     refused, exit 2
  *   summary-audit-export-other-middle.json  another row between two that follow each other  FAIL (the link)
  *   summary-audit-export-other-successor.json  the row after the chain head names another one  FAIL (the link)
@@ -201,6 +201,13 @@ writeJson('summary-audit-export-no-such-class.json', reportedLater(openOld, '9xx
   writeJson('summary-audit-export-second-first-row.json', again((t) => t.replace(`\n${r.chain_seq}\n`, `\n${r.chain_seq + 1}\n`).replace(r.prev_hash, ''), { chain_seq: r.chain_seq + 1, prev_hash: null }));
 }
 writeJson('summary-audit-export-legacy-status-class.json', page([{ ...legacyRow, status_class: '2xx' }, ...rows]));
+{
+  // The report on the slow check speaks of itself, its id written without hyphens; nothing else is wrong.
+  const bare = afterFile.id.replaceAll('-', '');
+  const metadata = { outcome: 'executed', outcome_for: bare, status_class: '2xx' };
+  const chain_input = afterFile.chain_input.replace('\ntoken_revoked\n', '\noutcome_reported\n').split('\n').map((l, i, all) => (i === all.length - 3 ? JSON.stringify(metadata) : l)).join('\n');
+  writeJson('summary-audit-export-self-report-bare.json', page([...rows.slice(0, -1), { ...afterFile, status: 'outcome_reported', metadata, outcome: 'executed', outcome_for: bare, status_class: '2xx', chain_input, row_hash: sha256hex(chain_input) }]));
+}
 writeJson('summary-audit-export-no-such-row-id.json', reportedLater({ id: 'row-104' }));
 {
   // A row that is whole in itself in the place of another one.
@@ -321,6 +328,22 @@ writeText('revocation-summary-orphan-from-start.jwt', sign(edit((c) => {
 writeText('revocation-summary-no-such-day.jwt', sign(edit((c) => { c.revoke.revoked_at = '2026-02-30T12:00:10.000Z'; })));
 // One check at two positions, every count still adding up.
 writeText('revocation-summary-listed-twice.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[1].row_id = flight1.id; })));
+writeText('revocation-summary-listed-twice-upper-case.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[1].row_id = flight1.id.toUpperCase(); })));
+// A grant cancelled before use holds nothing of its own; the second file counts a report all the same.
+const cancelled = (reports) => sign(edit((c) => {
+  c.revoke.pending_exchange = true;
+  c.records.held_from_is_chain_start = false;
+  c.records.reports_without_check = reports;
+  c.allowed = {
+    outcomes_reported: { executed: 0, failed: 0, unknown: 0 },
+    before: { count: 0, last: null, reported_after_revoke: list([]), reported_order_not_known: 0, unresolved: list([], { named_no_scope: 0, not_listed_because: null }) },
+    order_not_known: list([], { unresolved: 0 }),
+    at_or_after: list([], { unresolved: 0 }),
+  };
+  c.refused_after = { count: 0, by_reason: [] };
+}));
+writeText('revocation-summary-cancelled.jwt', cancelled(0));
+writeText('revocation-summary-cancelled-with-report.jwt', cancelled(1));
 // The same revoke, its time from an application clock running behind: rows
 // between that time and the trail row's have no known order.
 writeText('revocation-summary-two-clocks.jwt', sign(edit((c) => {
