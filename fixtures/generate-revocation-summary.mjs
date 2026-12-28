@@ -43,6 +43,11 @@
  *   summary-audit-export-late-first-report.json  a first report stored after it    PASS
  *   revocation-summary-orphan-from-start.jwt  held from the chain's first row, yet a report without its check  FAIL without --audit
  *   summary-audit-export-format-1.json  an export from before outcome reports     refused, exit 2
+ *   summary-audit-export-other-middle.json  another row between two that follow each other  FAIL (the link)
+ *   summary-audit-export-other-successor.json  the row after the chain head names another one  FAIL (the link)
+ *   summary-audit-export-no-such-class.json, -no-such-row-id.json  a report with an HTTP class or a row id the service never writes, all copies alike  FAIL (row)
+ *   revocation-summary-many-reasons.jwt  signed, thousands of made-up reasons      FAIL, without comparing them all
+ *   revocation-summary-crowded-list.jwt  signed, a list that leaves out a check with no position left after its last row  FAIL without --audit
  *   summary-audit-export-newer.json    an export of a later format_version         PASS, with a warning
  *   revocation-summary-listed-twice.jwt  signed, one check listed at two positions FAIL without --audit
  *   summary-audit-export-filtered.json this connection's rows only                 PASS, with a note
@@ -166,16 +171,25 @@ writeJson('summary-audit-export-array-column.json', page(flight2As({ connection_
   writeJson('summary-audit-export-both-environments.json', page([...testRows, ...rows]));
 }
 // One more row, stored after the file was made: a report on `target`.
-const reportedLater = (target) => {
-  const metadata = { outcome: 'failed', outcome_for: target.id, status_class: null };
+const reportedLater = (target, status_class = null) => {
+  const metadata = { outcome: 'failed', outcome_for: target.id, status_class };
   const columns = { id: '3000abcd-0000-4000-8000-000000000998', chain_seq: afterFile.chain_seq + 1 };
   const text = slowReport.chain_input.replace(slowReport.id, columns.id).replace(`\n${slowReport.chain_seq}\n`, `\n${columns.chain_seq}\n`)
     .replace(JSON.stringify(slowReport.metadata), JSON.stringify(metadata)).split('\n').slice(0, -2);
   const chain_input = [...text, time(21), afterFile.row_hash].join('\n');
-  return page([...rows, { ...slowReport, ...columns, metadata, outcome: 'failed', outcome_for: target.id, status_class: null, timestamp: time(21).replace('Z', '+00:00'), prev_hash: afterFile.row_hash, row_hash: sha256hex(chain_input), chain_input }]);
+  return page([...rows, { ...slowReport, ...columns, metadata, outcome: 'failed', outcome_for: target.id, status_class, timestamp: time(21).replace('Z', '+00:00'), prev_hash: afterFile.row_hash, row_hash: sha256hex(chain_input), chain_input }]);
 };
 writeJson('summary-audit-export-late-second-report.json', reportedLater(done));
 writeJson('summary-audit-export-late-first-report.json', reportedLater(openOld));
+writeJson('summary-audit-export-no-such-class.json', reportedLater(openOld, '9xx'));
+writeJson('summary-audit-export-no-such-row-id.json', reportedLater({ id: 'row-104' }));
+{
+  // A row that is whole in itself in the place of another one.
+  const instead = (r, change) => { const chain_input = change(r.chain_input); return { ...r, chain_input, row_hash: sha256hex(chain_input) }; };
+  writeJson('summary-audit-export-other-middle.json', page(rows.map((r) => (r === refused2 ? { ...instead(r, (t) => t.replace('\nPOST\n', '\nPUT\n')), method: 'PUT' } : r))));
+  const wrongPrev = '0'.repeat(64);
+  writeJson('summary-audit-export-other-successor.json', page(rows.map((r) => (r === afterFile ? { ...instead(r, (t) => t.replace(r.prev_hash, wrongPrev)), prev_hash: wrongPrev } : r)).filter((r) => r !== head)));
+}
 writeJson('summary-audit-export-format-1.json', { ...page(rows.map(({ outcome: _o, outcome_for: _f, status_class: _s, ...r }) => r)), format_version: 1 });
 writeJson('summary-audit-export-newer.json', { ...page(rows), format_version: 3 });
 
@@ -252,6 +266,17 @@ writeText('revocation-summary-overlapping-refusals.jwt', sign(edit((c) => {
   c.refused_after.by_reason.push({ reason: 'token_expired', count: 1, first: middle, last: middle });
 })));
 writeText('revocation-summary-crowded-before.jwt', sign(edit((c) => { c.allowed.before.count += 9; c.allowed.before.unresolved.named_no_scope += 9; c.allowed.before.last.chain_seq = 9; c.allowed.before.unresolved.rows = [c.allowed.before.last]; c.allowed.before.unresolved.listed = 1; c.allowed.before.reported_after_revoke.rows = []; c.allowed.before.reported_after_revoke.listed = 0; })));
+writeText('revocation-summary-many-reasons.jwt', sign(edit((c) => {
+  c.refused_after.by_reason = Array.from({ length: 4000 }, (_, i) => ({ reason: `made_up_${i}`, count: 1, first: ref(refused1), last: ref(refused1) }));
+  c.refused_after.count = 4000;
+})));
+writeText('revocation-summary-crowded-list.jwt', sign(edit((c) => {
+  const only = entry(flight1);
+  only.chain_seq = head.chain_seq - 1;
+  c.allowed.at_or_after = { count: 3, listed: 1, rows: [only], unresolved: 3 };
+  c.allowed.outcomes_reported.failed = 0;
+  c.refused_after = { count: 0, by_reason: [] };
+})));
 writeText('revocation-summary-position-zero.jwt', sign(edit((c) => { c.allowed.at_or_after.rows[0].chain_seq = 0; })));
 writeText('revocation-summary-orphan-from-start.jwt', sign(edit((c) => {
   c.records.reports_without_check = 1;

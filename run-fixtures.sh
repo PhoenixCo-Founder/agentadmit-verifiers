@@ -167,6 +167,25 @@ expect 0 "summary: a first report after the chain head"     $S fixtures/revocati
 says "every count and listed row of the audit chain matched in the audit export" "summary: it is left out of the counts"
 expect 1 "summary: held from the first row, a check gone"   $S fixtures/revocation-summary-orphan-from-start.jwt $K
 says "held from its first row, yet reports are counted whose check is no longer held" "summary: the impossible history is named"
+expect 1 "summary: another row between two neighbours"      $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-other-middle.json
+says "at position 116 does not follow row"                  "summary: the broken link is named"
+expect 1 "summary: the row after the head names another"    $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-other-successor.json
+says "does not follow the file's chain head at position 117" "summary: the broken link to the head is named"
+for f in class row-id; do
+  expect 1 "summary: a report with no such $f"              $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-no-such-$f.json
+  says "none the service writes"                            "summary: the report is named"
+  expect 1 "audit chain: a report with no such $f"          python3 verify_audit_chain.py fixtures/summary-audit-export-no-such-$f.json
+done
+expect 1 "summary: thousands of made-up reasons"            $S fixtures/revocation-summary-many-reasons.jwt $K
+says "is not a refusal in the v1 form"                      "summary: the reasons are refused"
+lacks "more rows between"                                   "summary: and are not compared with each other"
+expect 1 "summary: the same file, not signed by the app"    $S fixtures/revocation-summary-many-reasons.jwt --keys fixtures/summary-signing-keys-wrong-key.json
+lacks "is not a refusal"                                    "summary: nothing of an unsigned file is worked through"
+expect 1 "summary: a list with no position left"            $S fixtures/revocation-summary-crowded-list.jwt $K
+says "need 2 more rows between positions 117 and 117"       "summary: the crowded end of the list is named"
+expect 2 "receipt: --ledger without a value"                node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --ledger
+expect 2 "receipt: an empty --expect"                       node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --expect ""
+expect 2 "receipt: --expect false"                          node verify-revocation-receipt.mjs fixtures/revocation-receipt-valid.jwt --keys fixtures/signing-keys.json --expect false
 expect 2 "summary: an export of format 1"                   $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-format-1.json
 says "is an export of format 1"                             "summary: the format is named"
 expect 2 "summary: an empty --ledger is no check"           $S fixtures/revocation-summary-valid.jwt $K --ledger ""

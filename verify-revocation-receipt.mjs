@@ -51,7 +51,10 @@ const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1
 const src = args.find((a, i) => (a === '-' || !a.startsWith('--')) && !(i > 0 && VALUE_FLAGS.has(args[i - 1])));
 const usage = 'usage: node verify-revocation-receipt.mjs <receipt|-> (--public-key key.pem | --keys signing-keys.json) [--ledger consent-export.json] [--expect json] [--issuer url]';
 if (!src || (!opt('--public-key') && !opt('--keys'))) { console.error(usage); process.exit(2); }
+// A flag without its value would skip the check that was asked for.
+for (const [i, a] of args.entries()) if (VALUE_FLAGS.has(a) && !VALUE_FLAGS.has(args[i - 1]) && !args[i + 1]) { console.error(`${a} needs a value\n${usage}`); process.exit(2); }
 const expected = opt('--expect') ? JSON.parse(opt('--expect')) : null;
+if (args.includes('--expect') && (!expected || typeof expected !== 'object' || Array.isArray(expected) || !Object.keys(expected).length)) { console.error('--expect must be a JSON object that names at least one claim'); process.exit(2); }
 const ISSUER = opt('--issuer') ?? 'https://agentadmit.com';
 
 const raw = (src === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(src, 'utf8')).trim();

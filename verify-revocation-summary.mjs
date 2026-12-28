@@ -160,12 +160,15 @@ if (key) {
     && crypto.verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), key, Buffer.from(parts[2], 'base64url')),
   'signature does not verify with the app public key');
 }
+// Nothing in a file nobody signed is worth working through.
+if (fails.length) finish(null);
 
 // ---- shape ----
 const isStr = (v) => typeof v === 'string' && v !== '';
 const isCount = (v) => Number.isInteger(v) && v >= 0;
 /** A position in a chain; the first row of a chain has 1. */
 const isSeq = (v) => Number.isSafeInteger(v) && v >= 1;
+const isUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const isHash = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 /** UTC with microseconds, so that times compare as text; null = not a UTC time.
  * A day or an hour that does not exist is no time (February 30 would parse as
@@ -331,10 +334,12 @@ if (records.chain_head) {
   const role = (byRow.get(row_id) ?? bySeq.get(chain_seq))?.role;
   if (role) claimRow({ row_id, chain_seq, row_hash }, role);
 }
-// Every row has a position of its own (they start at 1). The rows the file only
+// The ranges below are compared with each other: only for a file that holds up so far.
+if (fails.length) finish(claims);
+// Every row has a position of its own (they start at 1 and may have gaps). The rows the file only
 // counts must find free ones: refusals between the first and last of their
-// reason, unlisted checks from before the revoke ahead of before.last, and all
-// the rest somewhere up to the chain head (which can be one of them: the file
+// reason, checks a list leaves out on the far side of its last row, other
+// checks from before the revoke ahead of before.last, and all the rest somewhere up to the chain head (which can be one of them: the file
 // names it without saying what it is). Ranges can overlap, so every stretch
 // from one range's start to another's end is looked at, not each range alone.
 {
@@ -343,8 +348,11 @@ if (records.chain_head) {
     .map((g) => ({ from: g.first.chain_seq + 1, to: g.last.chain_seq - 1, rows: g.count - 2 }));
   if (before.last) {
     const namedBefore = [...named.values()].filter((r) => placeOf(r.at) === 'before').length;
-    ranges.push({ from: 1, to: before.last.chain_seq - 1, rows: before.count - namedBefore });
+    const tails = [before.reported_after_revoke, before.unresolved].filter((g) => g.listed)
+      .map((g) => ({ from: 1, to: g.rows.at(-1).chain_seq - 1, rows: g.count - g.listed }));
+    ranges.push(...tails, { from: 1, to: before.last.chain_seq - 1, rows: before.count - namedBefore - tails.reduce((n, g) => n + g.rows, 0) });
   }
+  for (const g of [unknown, late]) if (g.listed) ranges.push({ from: g.rows.at(-1).chain_seq + 1, to: headSeq, rows: g.count - g.listed });
   const placed = ranges.reduce((n, g) => n + Math.max(0, g.rows), 0);
   ranges.push({ from: 1, to: headSeq, rows: claimed + reported + records.reports_without_check - byRow.size - placed });
   const open = ranges.filter((g) => g.rows > 0);
@@ -407,7 +415,8 @@ function hashedRow(row) {
   if (rest.length !== 3 || !isMicros(rest[1]) || rest[2] !== (row.prev_hash ?? '')) return 'the hashed text does not end in metadata, time and previous hash';
   let metadata;
   try { metadata = rest[0] === '' ? null : JSON.parse(rest[0]); } catch { return 'the hashed metadata is not JSON'; }
-  if (row.status === 'outcome_reported' && !(OUTCOMES.includes(metadata?.outcome) && isStr(metadata.outcome_for))) return 'an outcome report that does not say what it reports on which row';
+  if (row.status === 'outcome_reported' && !(OUTCOMES.includes(metadata?.outcome) && isUuid(metadata.outcome_for)
+    && (metadata.status_class ?? null) === (/^[1-5]xx$/.exec(metadata.status_class ?? '')?.[0] ?? null))) return 'an outcome report whose outcome, row id or HTTP class is none the service writes';
   const copy = wrongCopy(row, metadata, rest[1]);
   if (copy) return `the exported ${copy} differs from the hashed text`;
   return { ref: { row_id: row.id, chain_seq: Number(row.chain_seq), row_hash: row.row_hash, at: rest[1] }, status: row.status, scope: row.scope_used || null, metadata };
@@ -458,11 +467,19 @@ function compareWithExport() {
     notes.push(`audit: rows of this connection from before the audit chain: the file counts ${records.unchained_rows}, the export given holds ${legacy.size}. They carry no hash and are in none of the counts; this number is not checked`);
   }
   const chained = [...all.values()].sort((a, b) => a.chain_seq - b.chain_seq);
-  const standing = new Map();
+  const positions = new Map();
   for (const r of chainedRows.values()) {
     const place = `${r.environment ?? 'unknown'} ${r.chain_seq}`;
-    check(!standing.has(place), `audit: rows ${standing.get(place)} and ${r.id} stand at the same position ${r.chain_seq}`);
-    standing.set(place, r.id);
+    check(!positions.has(place), `audit: rows ${positions.get(place)?.id} and ${r.id} stand at the same position ${r.chain_seq}`);
+    positions.set(place, r);
+  }
+  // Between two positions that follow each other nothing can be missing, so the
+  // later row must name the earlier one, and the first row after the head the head.
+  for (const r of chainedRows.values()) {
+    const environment = r.environment ?? 'unknown';
+    const earlier = positions.get(`${environment} ${r.chain_seq - 1}`);
+    if (earlier) check(r.prev_hash === earlier.row_hash, `audit: row ${r.id} at position ${r.chain_seq} does not follow row ${earlier.id} at position ${earlier.chain_seq}: its prev_hash is another one`);
+    else if (environment === claims.environment && r.chain_seq === headSeq + 1) check(r.prev_hash === records.chain_head?.row_hash, `audit: row ${r.id} at position ${r.chain_seq} does not follow the file's chain head at position ${headSeq}: its prev_hash is another one`);
   }
   // The service keeps one report per check, stored after an allowed check of the
   // same connection. Looked at over every row given, also those left out below:
