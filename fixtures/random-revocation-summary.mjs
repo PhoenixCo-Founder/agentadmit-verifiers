@@ -187,6 +187,9 @@ await Promise.all(Array.from({ length: Math.max(4, os.availableParallelism?.() ?
     if (alone.code !== 0) wrong.push(`seed ${seed}, no export: a right file fails\n${alone.out}`);
     const whole = await run(`${seed}-whole`, claims, exported);
     if (whole.code !== 0 || (held && !whole.out.includes('every count and listed row of the audit chain matched'))) wrong.push(`seed ${seed}, whole export: a right file fails\n${whole.out}`);
+    // Rows held and no word on the chain's start, or such a word and no row held: no form of the file, export or not.
+    const unpaired = await run(`${seed}-unpaired`, { ...claims, records: { ...claims.records, held_from_is_chain_start: claims.records.held_from === null ? true : null } });
+    if (unpaired.code !== 1 || !unpaired.out.includes('claim records is not in the v1 form')) wrong.push(`seed ${seed}: held_from and its flag do not go together, and it is not told\n${unpaired.out}`);
     // Filtered to the connection: still right, and told as a part when a held row is gone.
     const own = { ...exported, rows: exported.rows.filter((r) => r.connection_id === MINE) };
     const gone = rowsHeld.some((id) => !own.rows.some((r) => r.id === id));
@@ -201,8 +204,6 @@ await Promise.all(Array.from({ length: Math.max(4, os.availableParallelism?.() ?
     if (some.rows.some((r) => rowsHeld.includes(r.id))) {
       const part = await run(`${seed}-some`, claims, some);
       if (part.code !== 0) wrong.push(`seed ${seed}, some rows left out: a right file fails\n${part.out}`);
-      const flagless = await run(`${seed}-flagless`, { ...claims, records: { ...claims.records, held_from_is_chain_start: null } }, some);
-      if (flagless.code !== 1) wrong.push(`seed ${seed}: rows held, and no word on the chain's start, passes\n${flagless.out}`);
       if (some.rows.some((r) => rowsHeld.includes(r.id) && r.prev_hash === null)) {
         for (const records of [{ held_from: stamp(99), held_from_is_chain_start: false }, { held_from: stamp(99) }, { held_from_is_chain_start: false }]) {
           const told = await run(`${seed}-told`, { ...claims, records: { ...claims.records, ...records } }, some);
