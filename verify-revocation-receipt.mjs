@@ -286,8 +286,8 @@ function verifyOne({ jws, connection_id: labelled }) {
           ?? (['app_api_key', 'owner_dashboard'].includes(h.metadata?.revoked_by) ? h.metadata.revoked_by : 'not_recorded');
         if (by !== claims.revoked_by) fails.push(`ledger: the hashed row says revoked by ${by}, the receipt says ${claims.revoked_by}`);
         // Only the row of a grant cancelled before its exchange says true; every other revoke's row leaves it out.
-        const cancelled = h.metadata?.pending_exchange === true;
-        if (cancelled !== claims.pending_exchange) fails.push(`ledger: the hashed row ${cancelled ? 'says' : 'does not say'} pending_exchange true, the receipt says ${claims.pending_exchange}`);
+        const cancelled = h.metadata?.pending_exchange === undefined ? false : h.metadata.pending_exchange;
+        if (cancelled !== claims.pending_exchange) fails.push(`ledger: the hashed row ${cancelled === false ? 'does not say pending_exchange true' : `says pending_exchange ${JSON.stringify(cancelled)}`}, the receipt says ${claims.pending_exchange}`);
         if (claims.request_id_in_ledger === false && h.metadata?.receipt_request_id != null) fails.push('request_id_in_ledger is false, yet the hashed row holds a request id');
         if (claims.request_id_in_ledger === false) notes.push('request_id_in_ledger is false: the row was written before receipts existed, so the request id is not in it');
         for (const [col, val] of [['event', h.event], ['app_id', h.app_id], ['environment', h.environment]]) {

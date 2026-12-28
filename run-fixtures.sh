@@ -329,9 +329,9 @@ const write = (name, jwt, claims) => {
   const input = `${read(jwt)[0]}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}`;
   fs.writeFileSync(`${dir}/${name}.jwt`, `${input}.${crypto.sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url")}`);
 };
-function ledger(name, file) {
+function ledger(name, file, pending_exchange = true) {
   const doc = JSON.parse(fs.readFileSync(`fixtures/${file}`, "utf8")), row = doc.events[0];
-  const metadata = { ...row.metadata, pending_exchange: true };
+  const metadata = { ...row.metadata, pending_exchange };
   row.chain_input = row.chain_input.replace(JSON.stringify(row.metadata), JSON.stringify(metadata));
   row.metadata = metadata;
   row.row_hash = crypto.createHash("sha256").update(row.chain_input).digest("hex");
@@ -348,6 +348,12 @@ for (const [name, c] of [["pending-summary-said", cancelled], ["pending-summary-
   write(name, "revocation-summary-valid.jwt", { ...c, revoke: { ...c.revoke, trail_row: { ...used.revoke.trail_row, row_hash } } });
 }
 write("pending-summary-made-up", "revocation-summary-valid.jwt", { ...cancelled, revoke: { ...cancelled.revoke, trail_row: used.revoke.trail_row } });
+// Only a missing field means false: a value of another form is no answer.
+[["text", "true"], ["number", 1], ["null", null]].forEach(([name, value]) => {
+  write(`pending-receipt-${name}`, "revocation-receipt-valid.jwt", { ...receipt, ledger_row_hash: ledger(`pending-receipt-${name}-ledger`, "revocation-ledger.json", value).row_hash });
+  const odd = ledger(`pending-summary-${name}-ledger`, "summary-ledger.json", value).row_hash;
+  write(`pending-summary-${name}`, "revocation-summary-valid.jwt", { ...used, revoke: { ...used.revoke, trail_row: { ...used.revoke.trail_row, row_hash: odd } } });
+});
 JS
 for f in receipt summary; do
   P="node verify-revocation-$f.mjs $tmpdir/pending-$f"; O="--public-key $tmpdir/pending.pem --ledger $tmpdir/pending-$f-ledger.json"
@@ -357,6 +363,10 @@ for f in receipt summary; do
   L=fixtures/revocation-ledger.json; [ $f = summary ] && L=fixtures/summary-ledger.json
   expect 1 "$f: it says cancelled before the exchange, its row does not" $P-made-up.jwt --public-key $tmpdir/pending.pem --ledger $L
   says "the hashed row does not say pending_exchange true" "$f: the difference is named"
+  for v in text number null; do
+    expect 1 "$f: its row holds a pending_exchange of another form, $v" $P-$v.jwt --public-key $tmpdir/pending.pem --ledger $tmpdir/pending-$f-$v-ledger.json
+    says "the hashed row says pending_exchange" "$f: that value is named"
+  done
 done
 # A row after the chain head whose metadata holds numbers; the copy beside the hashed text is edited as text.
 node - "$tmpdir" <<'JS'

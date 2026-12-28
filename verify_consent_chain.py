@@ -237,7 +237,7 @@ def main() -> int:
     print(f"chained rows verified: {chained} | unchained (evaluation/legacy): {unchained} | chains: {len(heads)}")
     unknown = sorted({c for e in events for c in e} - KNOWN_COLUMNS)
     if unknown:
-        say(f"note: this verifier does not know the column(s) {', '.join(unknown)}: not compared with the hashed text")
+        say(f"note: this verifier does not know the column(s) {json.dumps(unknown)}: not compared with the hashed text")
     if failures:
         print("FAIL:")
         for f in failures:
