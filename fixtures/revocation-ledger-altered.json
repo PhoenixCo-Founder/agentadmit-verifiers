@@ -40,7 +40,7 @@
     {
       "id": "20000000-0000-4000-8000-000000000002",
       "app_id": "app_fixture",
-      "app_user_id": "user_fixture",
+      "app_user_id": "user_fixture\nsecond line",
       "caller_class": "external_agent",
       "scope_group": null,
       "event": "connection_revoked",
@@ -69,8 +69,8 @@
       },
       "created_at": "2026-12-15T21:00:00.000000Z",
       "prev_hash": "b3fedaa05ccf93a7f3385f4edc461b6ba2a5aed489edc0d800ce2877dd79f5f2",
-      "row_hash": "cac4acb4f95b5ab4677632c00b5e8a570c2b604d78c1888fdf4cb50e503c9f78",
-      "chain_input": "v1\n20000000-0000-4000-8000-000000000002\napp_fixture\nuser_fixture\nexternal_agent\n\nconnection_revoked\nrevoke_api\nlive\nv1\n{\"connection_id\":\"conn_fixture0002\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"agent_label\":\"Coach\",\"designated_agent\":{\"v\":1,\"agent_id\":null,\"name\":\"Coach Assistant\",\"source\":\"user_declared\"},\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"reason\":null,\"bulk\":false,\"revoked_by\":\"app_api_key\",\"receipt_request_id\":\"rrq_FixtureRequestB000000002\"}\n2026-12-15T21:00:00.000000Z\nb3fedaa05ccf93a7f3385f4edc461b6ba2a5aed489edc0d800ce2877dd79f5f2"
+      "row_hash": "4c11ce9a7c87632186fdd8fcf0ca405a98f649fcd5abb04b54625057614f0744",
+      "chain_input": "v1\n20000000-0000-4000-8000-000000000002\napp_fixture\nuser_fixture\nsecond line\nexternal_agent\n\nconnection_revoked\nrevoke_api\nlive\nv1\n{\"connection_id\":\"conn_fixture0002\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"agent_label\":\"Coach\",\"designated_agent\":{\"v\":1,\"agent_id\":null,\"name\":\"Coach Assistant\",\"source\":\"user_declared\"},\"purpose\":\"Weekly training summary\",\"user_intent\":\"Summarize my workouts every Sunday\",\"reason\":null,\"bulk\":false,\"revoked_by\":\"app_api_key\",\"receipt_request_id\":\"rrq_FixtureRequestB000000002\"}\n2026-12-15T21:00:00.000000Z\nb3fedaa05ccf93a7f3385f4edc461b6ba2a5aed489edc0d800ce2877dd79f5f2"
     }
   ],
   "count": 2,

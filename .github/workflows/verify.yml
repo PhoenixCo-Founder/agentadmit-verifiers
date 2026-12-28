@@ -13,5 +13,7 @@ jobs:
       - run: ./run-fixtures.sh
       - run: node test-trust.mjs
       - run: node fixtures/generate.mjs
+      - run: node fixtures/generate-revocation-receipt.mjs
+      - run: node fixtures/generate-revocation-summary.mjs
       - run: ./run-fixtures.sh
       - run: node test-trust.mjs

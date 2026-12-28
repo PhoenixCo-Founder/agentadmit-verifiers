@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "revoked_count": 2,
+  "connection_ids": [
+    "conn_fixture0001",
+    "conn_fixture0002"
+  ],
+  "revoked_at": "2026-12-15T21:00:00.000Z",
+  "tokens_revoked": true,
+  "revocation_receipts": [
+    {
+      "connection_id": "conn_fixture0001",
+      "revocation_receipt": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImFwcF9maXh0dXJlX2sxIiwidHlwIjoiYWdlbnRhZG1pdC1yZXZvY2F0aW9uLXJlY2VpcHQrand0In0.eyJ0eXBlIjoiYWdlbnRhZG1pdC5yZXZvY2F0aW9uX3JlY2VpcHQudjEiLCJpc3MiOiJodHRwczovL2FnZW50YWRtaXQuY29tIiwiYXBwX2lkIjoiYXBwX2ZpeHR1cmUiLCJjb25uZWN0aW9uX2lkIjoiY29ubl9maXh0dXJlMDAwMSIsInJldm9rZWRfYXQiOiIyMDI2LTEyLTE1VDIxOjAwOjAwLjAwMFoiLCJyZXZva2VkX2J5IjoiYXBwX2FwaV9rZXkiLCJlbnZpcm9ubWVudCI6ImxpdmUiLCJyZXF1ZXN0X2lkIjoicnJxX0ZpeHR1cmVSZXF1ZXN0QTAwMDAwMDAwMSIsInJlcXVlc3RfaWRfaW5fbGVkZ2VyIjp0cnVlLCJsZWRnZXJfZXZlbnRfaWQiOiIyMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJsZWRnZXJfcm93X2hhc2giOiJiM2ZlZGFhMDVjY2Y5M2E3ZjMzODVmNGVkYzQ2MWI2YmEyYTVhZWQ0ODllZGMwZDgwMGNlMjg3N2RkNzlmNWYyIiwicGVuZGluZ19leGNoYW5nZSI6ZmFsc2UsImlhdCI6MTc5NzQ1NDgwMH0.F_9Mgl2pEV5yi0dIGOawyplhndRVHzxmMSxcTe4xtyaSPF0nDNGAl21uGD1950JG9WImOdMcNWAMBq-U1SQ44f3myjtcDipjTqNT4JekiR0uNeDhKfzIEdWtgx556Wl-OQMVlhoVoSyy1NIQjsVv9-FSSl4VdKKyYcRXPrplpM5Lb8gRu5EbUK5H-3rGfFJtRPK2lftiTg6e4LM93SC0Ea1h_Dc_Z-rfrePkIZAVFxzzXQHZjpWAlJUizmhNHPz8NLneb0yySTgBe-wMq92s1sEjSk8Q5uEiPeCIhJGq6-RqHDQBFCHBxtqjkR-eeyN-k4Jgl6KnZxcxqPZZkgsnXQ"
+    },
+    {
+      "connection_id": "conn_fixture0002",
+      "revocation_receipt": null,
+      "revocation_receipt_unavailable": "ledger_write_failed"
+    }
+  ]
+}

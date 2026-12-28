@@ -152,15 +152,23 @@ def check_outcome_binding(row):
             raise ValueError("unexpected outcome fields on non-outcome row")
         return
     for field in ("outcome", "outcome_for", "status_class"):
-        if row.get(field) != protected.get(field):
+        exported, hashed = row.get(field), protected.get(field)
+        if field == "outcome_for" and isinstance(exported, str) and isinstance(hashed, str):
+            # The column is a UUID (lower case); the hashed text keeps the
+            # spelling the app sent.
+            exported, hashed = exported.lower(), hashed.lower()
+        if exported != hashed:
             raise ValueError(f"{field} differs from hash-covered metadata")
     if protected.get("outcome") not in ("executed", "failed", "unknown"):
         raise ValueError("invalid reported outcome")
     target = protected.get("outcome_for")
     if not isinstance(target, str):
         raise ValueError("outcome_for must be a UUID")
-    uuid.UUID(target)
-    if target == row_id:
+    # uuid.UUID() alone also takes spellings without hyphens, in braces or as a URN.
+    for name, value in (("outcome_for", target), ("id", row_id)):
+        if str(uuid.UUID(value)) != value.lower():
+            raise ValueError(f"{name} must be a UUID in the form 8-4-4-4-12")
+    if target.lower() == row_id.lower():
         raise ValueError("outcome row cannot refer to itself")
     if protected.get("status_class") not in (None, "1xx", "2xx", "3xx", "4xx", "5xx"):
         raise ValueError("invalid status_class")
@@ -218,7 +226,8 @@ def main() -> int:
             metadata = r.get("metadata")
             if (r.get("status") == "outcome_reported"
                     or r.get("outcome_for") is not None
-                    or r.get("outcome") in ("executed", "failed", "unknown")
+                    or r.get("outcome") not in (None, "unreported")
+                    or r.get("status_class") is not None
                     or (isinstance(metadata, dict) and metadata.get("outcome_for") is not None)):
                 failures.append(f"unchained outcome report at {r['id']}")
             unchained += 1

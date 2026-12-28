@@ -1,0 +1,34 @@
+{
+  "format_version": 2,
+  "app_id": "app_fixture",
+  "rows": [
+    {
+      "id": "3000abcd-0000-4000-8000-000000000003",
+      "chain_seq": 103,
+      "app_id": "app_fixture",
+      "app_user_id": "user_fixture",
+      "connection_id": "conn_fixture0001",
+      "scope_used": "notes:admin",
+      "endpoint": "/api/notes",
+      "method": "POST",
+      "agent_label": "Coach",
+      "purpose": "Weekly notes",
+      "user_intent": "Keep my notes in order\nevery Sunday",
+      "status": "scope_denied",
+      "jti": "jti_conn_fixture0001",
+      "granted_event_id": null,
+      "environment": "live",
+      "metadata": null,
+      "timestamp": "2026-12-27T12:00:02.000000+00:00",
+      "prev_hash": "b217961c22598ef02a7286839af0931bea5a51c73a66f2a636423c50ec27aa9c",
+      "row_hash": "e0335d1c882db83a75fd69b6f2de448701716d7416cdcf244881e58aceb2db7e",
+      "chain_input": "v1\n3000abcd-0000-4000-8000-000000000003\n103\napp_fixture\nuser_fixture\nconn_fixture0001\nnotes:admin\n/api/notes\nPOST\nCoach\nWeekly notes\nKeep my notes in order\nevery Sunday\nscope_denied\njti_conn_fixture0001\n\nlive\n\n2026-12-27T12:00:02.000000Z\nb217961c22598ef02a7286839af0931bea5a51c73a66f2a636423c50ec27aa9c",
+      "outcome": null,
+      "outcome_for": null,
+      "status_class": null
+    }
+  ],
+  "count": 1,
+  "next_cursor": null,
+  "verifier": "https://github.com/PhoenixCo-Founder/agentadmit-verifiers"
+}
