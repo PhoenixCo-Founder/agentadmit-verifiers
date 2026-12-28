@@ -187,11 +187,17 @@ if args:
     for flag, path in zip(args[::2], args[1::2]):
         kind = kinds[flag]
         with open(path, encoding="utf-8") as file:
-            own = json.load(file)
+            text = file.read()
+        # As it is, before Python reads its numbers and writes them again.
+        code, out = run(kind, text)
+        if code != 0:
+            wrong.append(f"{os.path.basename(path)} unchanged: {code}\n{out[:2000]}")
+            continue
+        own = json.loads(text)
         own = own if isinstance(own, dict) else {kind: own}
         step = max(1, len(own[kind]) // 25)
-        print(f"{os.path.basename(path)}: {len(range(0, len(own[kind]), step))} of {len(own[kind])} entries changed")
         sweep(os.path.basename(path), own, kind, step)
+        print(f"{os.path.basename(path)}: {len(range(0, len(own[kind]), step))} of {len(own[kind])} entries changed")
 else:
     for name in ("audit-export-valid.json", "audit-export-anchored.json", "summary-audit-export-both-environments.json", "summary-audit-export-legacy.json"):
         sweep(name, fixture(name), "rows")
@@ -226,6 +232,8 @@ else:
             expect(f"{kind}: metadata {other}", kind, one({**big, "metadata": other}), last["id"])
         expect(f"{kind}: a decimal that rounds to the same", kind, json.dumps(one(big)).replace('"d": 0.1}', '"d": 0.10000000000000000001}', 1), last["id"])
         odd = rechain(start, kind, metadata={"n": 9007199254740993})
+        long = rechain(start, kind, metadata={"n": 1000000000000000128})
+        accept("a whole number the service spells shorter", one({**long, "metadata": {"n": 1000000000000000100}}))
         accept("the exact number", one(odd))
         accept("the nearest number the service can send", one({**odd, "metadata": {"n": 9007199254740992}}))
         expect(f"{kind}: another number near it", kind, one({**odd, "metadata": {"n": 9007199254740994}}), last["id"])

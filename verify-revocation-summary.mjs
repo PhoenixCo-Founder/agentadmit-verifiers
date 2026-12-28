@@ -83,8 +83,8 @@ for (let args = process.argv.slice(2), i = 0; i < args.length; i++) {
   else src = a;
 }
 if (!src || !opts['--public-key'] === !opts['--keys']) unusable(usage); // one source for the key, not two
-function readJson(file, what) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return unusable(`${what}: ${file} is not readable JSON (${e.message})`); }
+function readJson(file, what, parse = JSON.parse) {
+  try { return parse(fs.readFileSync(file, 'utf8')); } catch (e) { return unusable(`${what}: ${file} is not readable JSON (${e.message})`); }
 }
 
 const fails = [];
@@ -410,12 +410,56 @@ function wrongColumn(row) {
   return name && `the ${name} column is ${row[name] === undefined ? 'missing' : 'neither text nor null'}`;
 }
 
+// JSON.parse rounds numbers to 64-bit floating point and keeps the last of two
+// equal names, so an edited copy could read as the hashed one. Under this key
+// stands the exact value of a number that is not what its rounded form prints.
+const EXACT = crypto.randomUUID();
+/** Digits and exponent of a number as written: 1.0 and 1 are one value. */
+function decimal(text) {
+  const [, sign, whole, fraction = '', exponent = '0'] = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
+  const digits = (whole + fraction).replace(/^0+/, '');
+  const short = digits.replace(/0+$/, '');
+  return short === '' ? '0' : `${sign}${short}e${BigInt(exponent) - BigInt(fraction.length) + BigInt(digits.length - short.length)}`;
+}
+/** JSON.parse that loses nothing; throws on a name given twice in one object. */
+function parseExact(text) {
+  JSON.parse(text);
+  const open = []; // the names of each open object, null for a list
+  let name = false; // whether a string here is a name
+  return JSON.parse(text.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|-?\d[\d.eE+-]*|[{}[\],:]/g, (token) => {
+    if (token === '{' || token === '[') open.push(token === '{' ? new Set() : null);
+    else if (token === '}' || token === ']') open.pop();
+    if (/^[{},:[\]]$/.test(token)) { name = (token === '{' || token === ',') && !!open.at(-1); return token; }
+    if (token[0] === '"') {
+      if (name) {
+        const key = JSON.parse(token);
+        if (open.at(-1).has(key)) throw new Error('a name stands twice in one object');
+        open.at(-1).add(key);
+      }
+      return token;
+    }
+    const printed = String(Number(token));
+    return Number.isFinite(Number(token)) && decimal(token) === decimal(printed) ? token : `{"${EXACT}":${JSON.stringify(decimal(token))}}`;
+  }));
+}
+/** The exported value is the hashed one: numbers exactly, or as the service
+ * sends them, rounded to 64-bit floating point. */
+function sameJson(shown, hashed) {
+  if (shown === null || hashed === null || typeof shown !== 'object' && typeof hashed !== 'object') return shown === hashed;
+  if (typeof hashed === 'object' && EXACT in hashed) {
+    return typeof shown === 'number' ? shown === Number(hashed[EXACT]) : typeof shown === 'object' && shown[EXACT] === hashed[EXACT];
+  }
+  if (typeof shown !== typeof hashed || Array.isArray(shown) !== Array.isArray(hashed)) return false;
+  const names = Object.keys(shown);
+  return names.length === Object.keys(hashed).length && names.every((n) => Object.hasOwn(hashed, n) && sameJson(shown[n], hashed[n]));
+}
+
 /** The exported column that contradicts the hashed text it is a copy of, or
  * null. The hashed text decides every count; a copy that says something else
  * makes the export contradict itself. */
 function wrongCopy(row, metadata, at) {
   if (micros(isStr(row.timestamp) && row.timestamp.replace(/\+00(:?00)?$/, 'Z').replace(' ', 'T')) !== at) return 'timestamp';
-  if (!isDeepStrictEqual(row.metadata, metadata)) return 'metadata';
+  if (!sameJson(row.metadata, metadata)) return 'metadata';
   return wrongOutcome(row, metadata);
 }
 
@@ -450,7 +494,7 @@ function hashedRow(row) {
   const rest = row.chain_input.slice(start.length).split('\n');
   if (rest.length !== 3 || !isMicros(rest[1]) || rest[2] !== (row.prev_hash ?? '')) return 'the hashed text does not end in metadata, time and previous hash';
   let metadata;
-  try { metadata = rest[0] === '' ? null : JSON.parse(rest[0]); } catch { return 'the hashed metadata is not JSON'; }
+  try { metadata = rest[0] === '' ? null : parseExact(rest[0]); } catch { return 'the hashed metadata is not JSON'; }
   if (row.status === 'outcome_reported' && !(OUTCOMES.includes(metadata?.outcome) && isUuid(metadata.outcome_for)
     && (metadata.status_class ?? null) === (/^[1-5]xx$/.exec(metadata.status_class ?? '')?.[0] ?? null))) return 'an outcome report whose outcome, row id or HTTP class is none the service writes';
   if (row.status !== 'outcome_reported' && (metadata?.outcome_for ?? null) !== null) return 'its metadata reports an outcome, its status is not outcome_reported';
@@ -467,7 +511,7 @@ function compareWithExport() {
   const read = new Map();
   let named = true;
   for (const file of opts['--audit']) {
-    const doc = readJson(file, '--audit');
+    const doc = readJson(file, '--audit', parseExact);
     const rows = Array.isArray(doc) ? doc : doc?.rows;
     if (doc?.app_id !== undefined && !check(doc.app_id === claims.app_id, `audit: ${file} is an export of app ${doc.app_id}, the summary names app ${claims.app_id}`)) return null;
     noteVersion(`audit: ${file}`, doc, AUDIT_FORMAT);
