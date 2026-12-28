@@ -226,7 +226,8 @@ def main() -> int:
             metadata = r.get("metadata")
             if (r.get("status") == "outcome_reported"
                     or r.get("outcome_for") is not None
-                    or r.get("outcome") in ("executed", "failed", "unknown")
+                    or r.get("outcome") not in (None, "unreported")
+                    or r.get("status_class") is not None
                     or (isinstance(metadata, dict) and metadata.get("outcome_for") is not None)):
                 failures.append(f"unchained outcome report at {r['id']}")
             unchained += 1

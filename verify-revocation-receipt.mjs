@@ -118,9 +118,10 @@ if (raw.startsWith('{')) {
     const labels = entries.map((r) => r?.connection_id);
     if (!labels.every((id) => typeof id === 'string' && id)) refuse('an entry of the bulk answer names no connection');
     if (!Array.isArray(body.connection_ids)) refuse('the bulk answer has no connection_ids[]');
-    const missing = body.connection_ids.filter((id) => !labels.includes(id));
-    const extra = labels.filter((id) => !body.connection_ids.includes(id));
-    if (missing.length || extra.length || new Set(labels).size !== labels.length || body.connection_ids.length !== labels.length) {
+    const [labelled, stated] = [new Set(labels), new Set(body.connection_ids)];
+    const missing = body.connection_ids.filter((id) => !labelled.has(id));
+    const extra = labels.filter((id) => !stated.has(id));
+    if (missing.length || extra.length || labelled.size !== labels.length || body.connection_ids.length !== labels.length) {
       refuse(`the bulk answer does not hold one entry for each connection${missing.length ? ` (none for ${missing.join(', ')})` : ''}${extra.length ? ` (${extra.join(', ')} is not in connection_ids)` : ''}`);
     }
     if (body.revoked_count !== labels.length) refuse(`the bulk answer says ${JSON.stringify(body.revoked_count)} connections were revoked and names ${labels.length}`);

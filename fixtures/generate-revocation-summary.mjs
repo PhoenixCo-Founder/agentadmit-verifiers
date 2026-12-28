@@ -200,6 +200,9 @@ writeJson('summary-audit-export-no-such-class.json', reportedLater(openOld, '9xx
   };
   const id = r.id.toUpperCase();
   writeJson('summary-audit-export-upper-case-id.json', again((t) => t.replace(r.id, id).replace(openOld.id, id), { id, outcome_for: id, metadata: { ...r.metadata, outcome_for: id } }));
+  // The head's successor names the row before the head; position 118 is not in the export.
+  const passed = afterFile.chain_input.replace(`\n${afterFile.chain_seq}\n`, `\n${afterFile.chain_seq + 1}\n`).replace(afterFile.prev_hash, head.prev_hash);
+  writeJson('summary-audit-export-head-passed-over.json', page([...rows.slice(0, -1), { ...afterFile, chain_seq: afterFile.chain_seq + 1, prev_hash: head.prev_hash, chain_input: passed, row_hash: sha256hex(passed) }]));
   writeJson('summary-audit-export-second-first-row.json', again((t) => t.replace(`\n${r.chain_seq}\n`, `\n${r.chain_seq + 1}\n`).replace(r.prev_hash, ''), { chain_seq: r.chain_seq + 1, prev_hash: null }));
 }
 writeJson('summary-audit-export-legacy-status-class.json', page([{ ...legacyRow, status_class: '2xx' }, ...rows]));
@@ -348,6 +351,7 @@ const cancelled = (reports) => sign(edit((c) => {
   };
   c.refused_after = { count: 0, by_reason: [] };
 }));
+writeText('revocation-summary-held-before-first.jwt', sign(edit((c) => { c.records.held_from = time(0); c.records.held_from_is_chain_start = false; })));
 writeText('revocation-summary-cancelled.jwt', cancelled(0));
 writeText('revocation-summary-cancelled-with-report.jwt', cancelled(1));
 // The same revoke, its time from an application clock running behind: rows

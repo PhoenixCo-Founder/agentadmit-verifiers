@@ -129,7 +129,8 @@ if (raw.startsWith('{')) {
   let body;
   try { body = JSON.parse(raw); } catch { unusable('the input is neither a compact JWS nor JSON'); }
   if (typeof body.revocation_summary !== 'string') unusable(`no revocation_summary in the input${body.error ? ` (the service answered ${body.error})` : ''}`);
-  answerConnection = body.connection_id ?? null;
+  if (typeof body.connection_id !== 'string' || !body.connection_id) unusable('the answer names no connection_id');
+  answerConnection = body.connection_id;
   raw = body.revocation_summary;
 }
 /** The bytes of one part of a compact JWS, or an error: Node skips characters
@@ -524,6 +525,17 @@ function compareWithExport() {
     if (earlier) check(r.prev_hash === earlier.row_hash, `audit: row ${r.id} at position ${r.chain_seq} does not follow row ${earlier.id} at position ${earlier.chain_seq}: its prev_hash is another one`);
     else if (environment === claims.environment && r.chain_seq === headSeq + 1) check(r.prev_hash === records.chain_head?.row_hash, `audit: row ${r.id} at position ${r.chain_seq} does not follow the file's chain head at position ${headSeq}: its prev_hash is another one`);
   }
+  // Across a gap too: a row that names one of the rows known here names the
+  // nearest known one before it, or a row in between was passed over.
+  const known = new Map(headSeq < 0 ? [] : [[`${claims.environment} ${headSeq}`, { id: records.chain_head.row_id, chain_seq: headSeq, row_hash: records.chain_head.row_hash, environment: claims.environment }]]);
+  for (const [place, r] of positions) known.set(place, r);
+  const hashes = new Set([...known.values()].map((r) => r.row_hash));
+  const nearest = new Map();
+  for (const r of [...known.values()].sort((a, b) => a.chain_seq - b.chain_seq)) {
+    const environment = r.environment ?? 'unknown';
+    if (r.prev_hash && hashes.has(r.prev_hash)) check(r.prev_hash === nearest.get(environment)?.row_hash, `audit: row ${r.id} at position ${r.chain_seq} names a row of the export or the file's chain head as the one before it, and that is not the nearest one`);
+    nearest.set(environment, r);
+  }
   // The service keeps one report per check, stored after an allowed check of the
   // same connection. Looked at over every row given, also those left out below:
   // a report filed elsewhere or after the head must not go missing unseen.
@@ -589,7 +601,9 @@ function compareWithExport() {
   // file says the first row of the chain was held, that one is missing here.
   const earlierHeld = startsAt === records.held_from && records.held_from_is_chain_start === true && chain[0].prev_hash !== null;
   const reachesBack = startsAt !== undefined && (records.held_from === null || startsAt <= records.held_from) && !earlierHeld;
-  if (reachesBack && unbroken && records.held_from !== null) {
+  // From the chain's first row to the head nothing is missing, whatever time the file says it reads from.
+  const fromFirst = !!head && !!chain.length && chain[0].prev_hash === null;
+  if ((reachesBack || fromFirst) && unbroken && records.held_from !== null) {
     const oldest = chain[hashed.findIndex((h) => h.ref?.at === records.held_from)];
     check(oldest && (oldest.prev_hash === null) === records.held_from_is_chain_start, 'audit: the oldest row the file says is held is not in the export as described');
   }

@@ -271,7 +271,15 @@ expect 2 "summary: a character that is not base64url"       $S "$tmpdir/s.jwt" $
 node -e 'const a = require("./fixtures/revocation-answer-bulk.json"); const r = a.revocation_receipts[1]; r.revocation_receipt = r.revocation_receipt.split(".").slice(0, 2).join("."); process.stdout.write(JSON.stringify(a))' > "$tmpdir/b.json"
 expect 1 "receipt: an entry not asked for is no JWS"        node verify-revocation-receipt.mjs "$tmpdir/b.json" $B --expect '{"connection_id":"conn_fixture0001"}'
 says "the receipt of conn_fixture0002: not a compact JWS"   "receipt: it is named"
+node -e 'const { connection_id: _c, ...a } = require("./fixtures/revocation-summary-answer.json"); process.stdout.write(JSON.stringify(a))' > "$tmpdir/a.json"
+expect 2 "summary: an answer that names no connection"      $S "$tmpdir/a.json" $K
 rm -rf "$tmpdir"
+expect 1 "summary: held from before the chain's first row"  $S fixtures/revocation-summary-held-before-first.jwt $K --audit fixtures/summary-audit-export.json
+says "the oldest row the file says is held is not in the export as described" "summary: it is named"
+expect 1 "summary: a later row passes over the chain head"  $S fixtures/revocation-summary-valid.jwt $K --audit fixtures/summary-audit-export-head-passed-over.json
+says "and that is not the nearest one"                      "summary: the row is named"
+expect 1 "audit chain: an older row with an HTTP class"     python3 verify_audit_chain.py fixtures/summary-audit-export-legacy-status-class.json
+expect 0 "audit chain: an older row as it should be"        python3 verify_audit_chain.py fixtures/summary-audit-export-legacy.json
 expect 0 "summary: every column and claim changed, one at a time" node fixtures/sweep-revocation-summary.mjs
 tail -4 /tmp/agentadmit-verifiers-out.txt
 expect 0 "summary: right files of 400 random histories pass" node fixtures/random-revocation-summary.mjs
