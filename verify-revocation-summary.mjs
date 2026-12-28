@@ -781,7 +781,7 @@ function compareWithTrail() {
     ?? (['app_api_key', 'owner_dashboard'].includes(m.revoked_by) ? m.revoked_by : 'not_recorded');
   // Only the row of a grant cancelled before its exchange says true; every other revoke's row leaves it out.
   const cancelled = m.pending_exchange === undefined ? false : m.pending_exchange;
-  check(cancelled === revoke.pending_exchange, `ledger: the hashed row ${cancelled === false ? 'does not say pending_exchange true' : `says pending_exchange ${JSON.stringify(cancelled)}`}, the file says ${revoke.pending_exchange}`);
+  check(cancelled === revoke.pending_exchange, `ledger: the hashed row ${cancelled === false ? 'does not say pending_exchange true' : `says pending_exchange ${Object(cancelled) === cancelled ? 'neither true nor false' : JSON.stringify(cancelled)}`}, the file says ${revoke.pending_exchange}`);
   check(by === revoke.revoked_by, `ledger: the hashed row says revoked by ${by}, the file says ${revoke.revoked_by}`);
 }
 
