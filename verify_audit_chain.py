@@ -165,8 +165,9 @@ def check_outcome_binding(row):
     if not isinstance(target, str):
         raise ValueError("outcome_for must be a UUID")
     # uuid.UUID() alone also takes spellings without hyphens, in braces or as a URN.
-    if str(uuid.UUID(target)) != target.lower():
-        raise ValueError("outcome_for must be a UUID in the form 8-4-4-4-12")
+    for name, value in (("outcome_for", target), ("id", row_id)):
+        if str(uuid.UUID(value)) != value.lower():
+            raise ValueError(f"{name} must be a UUID in the form 8-4-4-4-12")
     if target.lower() == row_id.lower():
         raise ValueError("outcome row cannot refer to itself")
     if protected.get("status_class") not in (None, "1xx", "2xx", "3xx", "4xx", "5xx"):

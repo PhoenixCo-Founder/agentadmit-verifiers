@@ -257,12 +257,20 @@ expect 1 "summary: cancelled before use, a report counted"  $S fixtures/revocati
 says "yet the file holds checks or reports on them"         "summary: the contradiction is named"
 expect 1 "audit chain: a report on itself, its id without hyphens" python3 verify_audit_chain.py fixtures/summary-audit-export-self-report-bare.json
 says "8-4-4-4-12"                                           "audit chain: the spelling is named"
+expect 1 "audit chain: the same, the row's own id without hyphens" python3 verify_audit_chain.py fixtures/summary-audit-export-self-report-bare-id.json
+says "id must be a UUID in the form 8-4-4-4-12"             "audit chain: the id is named"
+expect 1 "summary: cancelled before use, the export holds a refusal of it" $S fixtures/revocation-summary-cancelled.jwt $K --audit fixtures/summary-audit-export-one-refusal.json
+says "yet the file says the grant was cancelled before use" "summary: the row is named"
+expect 0 "summary: cancelled before use, rows of another connection only" $S fixtures/revocation-summary-cancelled.jwt $K --audit fixtures/summary-audit-export-other-connection.json
 expect 1 "receipt: an entry not asked for is mislabelled"   node verify-revocation-receipt.mjs fixtures/revocation-answer-bulk-mislabelled.json $B --expect '{"connection_id":"conn_fixture0001"}'
 says "its receipt names conn_fixture0001"                   "receipt: it is named"
 tmpdir="$(mktemp -d)"
 printf '%s!' "$(cat fixtures/revocation-receipt-valid.jwt)" > "$tmpdir/r.jwt"; printf '%s!' "$(cat fixtures/revocation-summary-valid.jwt)" > "$tmpdir/s.jwt"
 expect 1 "receipt: a character that is not base64url"       node verify-revocation-receipt.mjs "$tmpdir/r.jwt" $B
 expect 2 "summary: a character that is not base64url"       $S "$tmpdir/s.jwt" $K
+node -e 'const a = require("./fixtures/revocation-answer-bulk.json"); const r = a.revocation_receipts[1]; r.revocation_receipt = r.revocation_receipt.split(".").slice(0, 2).join("."); process.stdout.write(JSON.stringify(a))' > "$tmpdir/b.json"
+expect 1 "receipt: an entry not asked for is no JWS"        node verify-revocation-receipt.mjs "$tmpdir/b.json" $B --expect '{"connection_id":"conn_fixture0001"}'
+says "the receipt of conn_fixture0002: not a compact JWS"   "receipt: it is named"
 rm -rf "$tmpdir"
 expect 0 "summary: every column and claim changed, one at a time" node fixtures/sweep-revocation-summary.mjs
 tail -4 /tmp/agentadmit-verifiers-out.txt

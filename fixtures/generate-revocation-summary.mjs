@@ -126,6 +126,8 @@ const afterFile = row(20, 'token_revoked', 'notes:write'); // stored after the f
 
 const page = (list) => ({ format_version: 2, app_id: APP, rows: list, count: list.length, next_cursor: null, verifier: VERIFIER });
 writeJson('summary-audit-export.json', page(rows));
+writeJson('summary-audit-export-one-refusal.json', page([rows[2]]));
+writeJson('summary-audit-export-other-connection.json', page(rows.filter((r) => r.connection_id !== CONN)));
 writeJson('summary-audit-export-filtered.json', page(rows.filter((r) => r.connection_id === CONN)));
 writeJson('summary-audit-export-late-start.json', page(rows.slice(4)));
 writeJson('summary-audit-export-altered.json', page(rows.map((r) => (r === flight2 ? { ...r, connection_id: 'conn_fixture0002' } : r))));
@@ -204,9 +206,13 @@ writeJson('summary-audit-export-legacy-status-class.json', page([{ ...legacyRow,
 {
   // The report on the slow check speaks of itself, its id written without hyphens; nothing else is wrong.
   const bare = afterFile.id.replaceAll('-', '');
-  const metadata = { outcome: 'executed', outcome_for: bare, status_class: '2xx' };
-  const chain_input = afterFile.chain_input.replace('\ntoken_revoked\n', '\noutcome_reported\n').split('\n').map((l, i, all) => (i === all.length - 3 ? JSON.stringify(metadata) : l)).join('\n');
-  writeJson('summary-audit-export-self-report-bare.json', page([...rows.slice(0, -1), { ...afterFile, status: 'outcome_reported', metadata, outcome: 'executed', outcome_for: bare, status_class: '2xx', chain_input, row_hash: sha256hex(chain_input) }]));
+  const selfReport = (id, outcome_for) => {
+    const metadata = { outcome: 'executed', outcome_for, status_class: '2xx' };
+    const chain_input = afterFile.chain_input.replace(afterFile.id, id).replace('\ntoken_revoked\n', '\noutcome_reported\n').split('\n').map((l, i, all) => (i === all.length - 3 ? JSON.stringify(metadata) : l)).join('\n');
+    return page([...rows.slice(0, -1), { ...afterFile, id, status: 'outcome_reported', metadata, outcome: 'executed', outcome_for, status_class: '2xx', chain_input, row_hash: sha256hex(chain_input) }]);
+  };
+  writeJson('summary-audit-export-self-report-bare.json', selfReport(afterFile.id, bare));
+  writeJson('summary-audit-export-self-report-bare-id.json', selfReport(bare, afterFile.id));
 }
 writeJson('summary-audit-export-no-such-row-id.json', reportedLater({ id: 'row-104' }));
 {

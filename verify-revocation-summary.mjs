@@ -490,6 +490,7 @@ function compareWithExport() {
         fails.push(`audit: row ${r.id} has no position in the chain, yet it is not a row from before it (${isReport ? 'an outcome report' : 'it carries a hash'})`);
         continue;
       }
+      if (revoke.pending_exchange) check(r.connection_id !== claims.connection_id, `audit: row ${r.id} is of this connection, yet the file says the grant was cancelled before use`);
       if (r.chain_seq === null && r.connection_id === claims.connection_id) legacy.add(r.id);
       if (r.chain_seq === null) continue;
       chainedRows.set(r.id, r);

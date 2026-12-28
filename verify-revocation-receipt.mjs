@@ -74,6 +74,24 @@ const ISSUER = opt('--issuer') ?? 'https://agentadmit.com';
 const raw = (src === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(src, 'utf8')).trim();
 const sha256hex = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
+/** The bytes of one part of a compact JWS, or an error: Node skips characters
+ * that are not base64url, and other readers do not. */
+function b64uPart(part) {
+  const bytes = Buffer.from(part, 'base64url');
+  if (!part || bytes.toString('base64url') !== part) throw new Error('not base64url');
+  return bytes;
+}
+/** Header, claims and signature of a compact JWS, or a sentence (string). */
+function parseJws(jws) {
+  const parts = jws.split('.');
+  if (parts.length !== 3) return 'not a compact JWS (three dot-separated parts)';
+  try {
+    const [header, claims] = parts.slice(0, 2).map((p) => JSON.parse(b64uPart(p).toString('utf8')));
+    if (!header || !claims || typeof header !== 'object' || typeof claims !== 'object') throw new Error();
+    return { header, claims, signature: b64uPart(parts[2]), signed: `${parts[0]}.${parts[1]}` };
+  } catch { return 'header, payload or signature is not base64url, or the first two are no JSON object'; }
+}
+
 // ---- collect the receipts to check ----
 let receipts = [];
 /** What one answer or bulk entry says: a receipt, or null and a documented
@@ -114,8 +132,9 @@ if (raw.startsWith('{')) {
       if (expected?.connection_id !== undefined && r.connection_id !== expected.connection_id) {
         if (!r.revocation_receipt) continue;
         // Not asked for, so its signature is not checked; what it says it is must still fit the answer.
-        let named;
-        try { named = JSON.parse(Buffer.from(r.revocation_receipt.split('.')[1], 'base64url').toString('utf8')).connection_id; } catch { /* named stays undefined */ }
+        const other = parseJws(r.revocation_receipt);
+        if (typeof other === 'string') refuse(`the receipt of ${r.connection_id}: ${other}`);
+        const named = other.claims.connection_id;
         if (named !== r.connection_id) refuse(`the answer names connection ${r.connection_id}, its receipt names ${named}`);
         console.log(`note: ${r.connection_id}: not asked for, its receipt was not verified`);
         continue;
@@ -176,26 +195,12 @@ function parseChainInput(ci) {
   return { id: f[1], app_id: f[2], event, actor, environment, metadata, created_at };
 }
 
-/** The bytes of one part of a compact JWS, or an error: Node skips characters
- * that are not base64url, and other readers do not. */
-function b64uPart(part) {
-  const bytes = Buffer.from(part, 'base64url');
-  if (!part || bytes.toString('base64url') !== part) throw new Error('not base64url');
-  return bytes;
-}
-
 function verifyOne({ jws, connection_id: labelled }) {
   const fails = [];
   const notes = [];
-  const parts = jws.split('.');
-  if (parts.length !== 3) return { fails: ['not a compact JWS (three dot-separated parts)'], notes, claims: null };
-  let header, claims, signature;
-  try {
-    header = JSON.parse(b64uPart(parts[0]).toString('utf8'));
-    claims = JSON.parse(b64uPart(parts[1]).toString('utf8'));
-    signature = b64uPart(parts[2]);
-    if (!header || !claims || typeof header !== 'object' || typeof claims !== 'object') throw new Error();
-  } catch { return { fails: ['header, payload or signature is not base64url, or the first two are no JSON object'], notes, claims: null }; }
+  const jwsParts = parseJws(jws);
+  if (typeof jwsParts === 'string') return { fails: [jwsParts], notes, claims: null };
+  const { header, claims, signature, signed } = jwsParts;
 
   if (labelled !== null && labelled !== claims.connection_id) fails.push(`the answer names connection ${labelled}, the signed receipt names ${claims.connection_id}`);
   if (header.alg !== 'RS256') fails.push(`header alg is ${JSON.stringify(header.alg)}, expected "RS256"`);
@@ -205,7 +210,7 @@ function verifyOne({ jws, connection_id: labelled }) {
   const key = keyFor(header.kid);
   if (!key) fails.push(`no public key with kid ${JSON.stringify(header.kid)} in --keys (a key in state staged, compromised or destroyed is not listed)`);
   else {
-    const ok = crypto.verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), key, signature);
+    const ok = crypto.verify('RSA-SHA256', Buffer.from(signed), key, signature);
     if (!ok) fails.push('signature does not verify with the app public key');
   }
 
