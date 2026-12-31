@@ -6,8 +6,8 @@
  * Proves, from the exported record alone, that a user-verified passkey
  * signed a commitment to exactly the recorded parameters: a grant (scopes,
  * duration, purpose, the user's own intent, ceilings), a confirm-each-time
- * action, a relationship or self-consent switch change, or a protective
- * boundary change.
+ * action, a relationship or self-consent switch change, a protective
+ * boundary change, or an app owner's settings change.
  *
  * Usage:
  *   node verify-consent-evidence.mjs <file.json> [--expect '<json>'] [--rp-id agentadmit.com] [--origin https://agentadmit.com] [--trust trust.json]
@@ -130,6 +130,21 @@ if (trustArg) {
   });
 }
 
+// The first version of each commitment that carries `nonce`: 32 random bytes
+// from the service's generator, as 64 lower-case hex characters. Every later
+// version carries one too; no earlier version does. (Action commitments keep
+// two versions side by side, chosen by content: v3 follows v1, v4 follows v2.)
+const FIRST_NONCE_VERSION = { consent_grant: 7, action_confirmation: 3, relationship_consent: 2, self_consent: 2, protective_boundaries: 2, owner_setting: 2 };
+
+/** Empty string when `nonce` is there exactly when the version says so and
+ *  has its one form, else what is wrong. */
+function nonceProblem(pre, firstVersion) {
+  if (!Number.isInteger(pre.v) || pre.v < 1) return 'the version is not a positive integer';
+  if (pre.v < firstVersion) return 'nonce' in pre ? `v${pre.v} has no nonce` : '';
+  if (!('nonce' in pre)) return `v${pre.v} requires a nonce`;
+  return typeof pre.nonce === 'string' && /^[0-9a-f]{64}$/.test(pre.nonce) ? '' : 'nonce is not 64 lower-case hex characters';
+}
+
 /** Verify one evidence object. Returns [ok, name, detail][] */
 function verifyEvidence(ev, ctx = {}) {
   const results = [];
@@ -138,19 +153,29 @@ function verifyEvidence(ev, ctx = {}) {
   const preimage = ev.commitment_preimage;
   check('commitment_preimage present (not the legacy random-challenge path)', typeof preimage === 'string' && preimage.length > 0);
   let pre = null; try { pre = JSON.parse(preimage); } catch { pre = null; }
-  const kind = pre?.kind ?? (pre && 'scopes' in pre ? 'consent_grant' : 'unknown');
+  // A grant has no kind member; every other commitment names its kind as a string.
+  const kind = typeof pre?.kind === 'string' ? pre.kind : (pre && pre.kind === undefined && 'scopes' in pre ? 'consent_grant' : 'unknown');
   check('preimage parses; kind + version', pre !== null, pre ? `kind=${kind} v=${pre.v}` : 'unparseable');
-  // Action commitments come in two versions, chosen by content: v1 names no
-  // amount; v2 (since December 20, 2026) names the amount and currency the app
-  // reported and the payee key (a string, or null when the app named none).
+  if (pre && pre.kind !== undefined) check('kind is a string', typeof pre.kind === 'string', JSON.stringify(pre.kind));
+  // An action commitment's version follows its content: v1 and v3 name no
+  // amount; v2 (since December 20, 2026) and v4 name the amount and currency
+  // the app reported and the payee key (a string, or null when the app named
+  // none). v3 and v4 are v1 and v2 with a nonce.
   // The values are the app's strings as sent. The signature proves the
   // passkey signed what the app reported, not that it is what was charged.
   if (pre && kind === 'action_confirmation') {
     const moneyKeys = ['amount', 'currency', 'payee'];
-    const shapeOk = pre.v === 1
+    const shapeOk = pre.v === 1 || pre.v === 3
       ? moneyKeys.every((k) => !(k in pre))
-      : pre.v === 2 && typeof pre.amount === 'string' && typeof pre.currency === 'string' && 'payee' in pre && (pre.payee === null || typeof pre.payee === 'string');
-    check('action commitment shape matches its version (v1: no amount; v2: amount, currency, payee)', shapeOk, `v=${pre.v}`);
+      : (pre.v === 2 || pre.v === 4) && typeof pre.amount === 'string' && typeof pre.currency === 'string' && 'payee' in pre && (pre.payee === null || typeof pre.payee === 'string');
+    check('action commitment shape matches its version (v1, v3: no amount; v2, v4: amount, currency, payee)', shapeOk, `v=${pre.v}`);
+  }
+  // The nonce makes the challenge unpredictable to anyone who knows the other
+  // values. Its randomness cannot be read from one record: this checks that a
+  // version which promises a nonce carries one in the documented form.
+  if (pre && Object.hasOwn(FIRST_NONCE_VERSION, kind)) {
+    const problem = nonceProblem(pre, FIRST_NONCE_VERSION[kind]);
+    check('nonce matches the commitment version', problem === '', problem || ('nonce' in pre ? '32 bytes' : `v${pre.v}: written before nonces`));
   }
   if (ctx.sessionPreimage !== undefined) check('evidence preimage == stored commitment preimage', preimage === ctx.sessionPreimage);
   if (ctx.commitmentSha256) check('commitment.sha256 == SHA-256(preimage)', sha256(Buffer.from(preimage ?? '', 'utf8')).toString('hex') === ctx.commitmentSha256);
@@ -361,7 +386,7 @@ for (const t of targets) {
     const proven = allOk && !legacyRegistration;
     const shown = Object.fromEntries(Object.entries(pre).filter(([k]) => !['v', 'kind'].includes(k)));
     console.log(proven ? 'signed commitment:' : 'commitment in the record (NOT proven signed):', JSON.stringify(shown));
-    if (kind === 'action_confirmation' && pre.v === 2) {
+    if (kind === 'action_confirmation' && (pre.v === 2 || pre.v === 4)) {
       const money = `amount=${JSON.stringify(pre.amount)} currency=${JSON.stringify(pre.currency)} payee=${JSON.stringify(pre.payee)}`;
       console.log(proven
         ? `INFO  amount, currency and payee signed as the app reported them: ${money} (compare with --expect)`

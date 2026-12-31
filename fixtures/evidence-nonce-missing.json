@@ -1,0 +1,35 @@
+{
+  "format_version": 1,
+  "app_id": "app_fixture",
+  "events": [
+    {
+      "id": "20000000-0000-4000-8000-000000000001",
+      "event": "presence_verified",
+      "metadata": {
+        "evidence": {
+          "v": 2,
+          "ceremony": "authentication",
+          "assurance": {
+            "policy": "consumer",
+            "authenticator": "user_verified_unattested",
+            "attestation_format": null,
+            "aaguid": null
+          },
+          "credential_id": "HMY3sIDDUu5cn6vnGYHc9g",
+          "public_key": "pQECAyYgASFYIKPVIrClVjsTqLPTbb7PM2qgwKbYHZ9CpnSb17I0qPgqIlggGBwCKJ70bUviPxnRCtN4G09T-4OxYCJmwcKhDLvXkL0",
+          "challenge": "EAz_-EVIy6wcYejfOUqLNUgZvkNzunJXV6oUZ5rEqWs",
+          "commitment_preimage": "{\"v\":7,\"app_id\":\"app_fixture\",\"app_user_id\":\"user_fixture\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"duration\":\"30d\",\"purpose\":\"Weekly training summary\",\"user_intent\":null,\"bounds\":null,\"catalog_digest\":null,\"designated_agent\":{\"agent_id\":\"agt_fixture00001\",\"name\":\"Coach Assistant\"},\"designated_model\":null,\"session_id\":\"sess_fixture0001\",\"issued_at\":\"2026-12-31T08:00:00.000Z\"}",
+          "response": {
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRUF6Xy1FVkl5NndjWWVqZk9VcUxOVWdadmtOenVuSlhWNm9VWjVyRXFXcyIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+            "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAACA",
+            "signature": "MEQCIGzlfVJnbow6IcMt0skZxgpY-YGHOhwYpWPvst58nUqwAiAfZIAyr523TrBbc180Qr34yiS55s5OHk4xK2VBQTcuRQ"
+          },
+          "uv": true,
+          "verified_at": "2026-12-31T08:00:30.000Z"
+        }
+      }
+    }
+  ],
+  "count": 1,
+  "next_cursor": null
+}

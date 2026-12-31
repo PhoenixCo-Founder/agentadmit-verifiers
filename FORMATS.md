@@ -98,7 +98,8 @@ Checks (standard WebAuthn assertion verification, with the challenge pinned to t
 6. The `assurance` record is internally consistent, and the tier is reported, never upgraded.
 7. Optionally bind the parsed preimage to values you already hold (`--expect`).
 8. If the preimage carries `catalog_digest` and the record supplies the scope-catalog entries, `catalog_digest == hex(SHA-256(canonical snapshot))` (section 5). Without the entries the verifier reports the check as informational, not passed.
-9. If the preimage carries `designated_agent` and the record supplies one, the record's `agent_id` and `name` equal the signed ones (section 6). Without a record value the verifier reports the signed name as informational.
+9. The preimage carries `nonce`, 64 lower-case hex characters, exactly when its kind and version say so (section 4). One record cannot show that the bytes were random; the check is that they are there and signed.
+10. If the preimage carries `designated_agent` and the record supplies one, the record's `agent_id` and `name` equal the signed ones (section 6). Without a record value the verifier reports the signed name as informational.
 
 ## 4. Commitment preimages
 
@@ -106,13 +107,16 @@ Each preimage is a JSON object serialized by the service in a fixed key order (n
 
 | Kind | Keys, in order |
 | --- | --- |
-| grant (no `kind`) | `v`(6), `app_id`, `app_user_id`, `scopes` (sorted), `duration`, `purpose`, `user_intent`, `bounds`, `catalog_digest`, `designated_agent`, `designated_model`, `session_id`, `issued_at`. v1 lacks `user_intent`; v1 and v2 lack `bounds`; v1 to v3 lack `catalog_digest`; v1 to v4 lack `designated_agent`; v1 to v5 lack `designated_model`. |
-| `action_confirmation` | `v`(2), `kind`, `app_id`, `connection_id`, `app_user_id`, `scope`, `method`, `endpoint`, `request_digest`, `summary`, `amount`, `currency`, `payee`, `session_id`, `issued_at`. The version follows the content: v2 when the app reported an amount and a currency (`payee` is then present as a key, `null` when the app named none), v1 otherwise; v1 lacks `amount`, `currency` and `payee`. |
-| `relationship_consent` | `v`, `kind`, `app_id`, `subject_user_id`, `grantee_user_id`, `relationship_type`, `grantee_label`, `relationship_label`, `changes[]`, `session_id`, `issued_at`. |
-| `self_consent` | `v`, `kind`, `app_id`, `app_user_id`, `environment`, `app_label`, `changes[]`, `session_id`, `issued_at`. |
-| `protective_boundaries` | `v`, `kind`, `app_id`, `connection_id`, `app_user_id`, `actor_kind`, `changes[]`, `session_id`, `issued_at`. |
+| grant (no `kind`) | `v`(7), `app_id`, `app_user_id`, `scopes` (sorted), `duration`, `purpose`, `user_intent`, `bounds`, `catalog_digest`, `designated_agent`, `designated_model`, `session_id`, `nonce`, `issued_at`. v1 lacks `user_intent`; v1 and v2 lack `bounds`; v1 to v3 lack `catalog_digest`; v1 to v4 lack `designated_agent`; v1 to v5 lack `designated_model`; v1 to v6 lack `nonce`. |
+| `action_confirmation` | `v`(3 or 4), `kind`, `app_id`, `connection_id`, `app_user_id`, `scope`, `method`, `endpoint`, `request_digest`, `summary`, `amount`, `currency`, `payee`, `session_id`, `nonce`, `issued_at`. The version follows the content: v4 when the app reported an amount and a currency (`payee` is then present as a key, `null` when the app named none), v3 otherwise; v3 lacks `amount`, `currency` and `payee`. v2 and v1 are v4 and v3 without `nonce`. |
+| `relationship_consent` | `v`(2), `kind`, `app_id`, `subject_user_id`, `grantee_user_id`, `relationship_type`, `grantee_label`, `relationship_label`, `changes[]`, `session_id`, `nonce`, `issued_at`. v1 lacks `nonce`. |
+| `self_consent` | `v`(2), `kind`, `app_id`, `app_user_id`, `environment`, `app_label`, `changes[]`, `session_id`, `nonce`, `issued_at`. v1 lacks `nonce`. |
+| `protective_boundaries` | `v`(2), `kind`, `app_id`, `connection_id`, `app_user_id`, `actor_kind`, `changes[]`, `session_id`, `nonce`, `issued_at`. v1 lacks `nonce`. |
+| `owner_setting` | `v`(2), `kind`, `app_id`, `app_user_id`, `actor_kind` (`app_owner`), `setting`, `from`, `to`, `session_id`, `nonce`, `issued_at`. v1 lacks `nonce`. A webhook address in `from` or `to` is written as `sha256:` and the hex SHA-256 of the address. |
 
-A grant commitment binds the scopes, the duration, the app's declared purpose, the user's own words, the user's chosen call ceilings, (v4) the digest of the scope-catalog snapshot, (v5) the agent app the user named for the grant, and (v6) the AI model family the user said that agent mainly uses, when they named one. An action commitment binds the scope, HTTP method, endpoint, a digest of the request body computed by the app, and the summary the human saw; a v2 action commitment also binds the amount, the ISO 4217 currency code and the payee the app reported, which the hosted confirm page shows above the summary. They are the app's strings as sent: the amount is the one the app reports, and the verifier proves the signature covers that report, not that it matches what was charged. What the digest covers is the app's declaration; the verifier proves the signature is over that declaration.
+`nonce` is 32 bytes from the service's random generator, new for every commitment, as 64 lower-case hex characters. Because the challenge is the hash of the preimage, a person who knows every other value still cannot compute the challenge in advance. Records written before the nonce was added carry the earlier versions and verify as they always did.
+
+A grant commitment binds the scopes, the duration, the app's declared purpose, the user's own words, the user's chosen call ceilings, (v4) the digest of the scope-catalog snapshot, (v5) the agent app the user named for the grant, and (v6) the AI model family the user said that agent mainly uses, when they named one. An action commitment binds the scope, HTTP method, endpoint, a digest of the request body computed by the app, and the summary the human saw; a v2 or v4 action commitment also binds the amount, the ISO 4217 currency code and the payee the app reported, which the hosted confirm page shows above the summary. They are the app's strings as sent: the amount is the one the app reports, and the verifier proves the signature covers that report, not that it matches what was charged. What the digest covers is the app's declaration; the verifier proves the signature is over that declaration.
 
 ## 5. Scope-catalog snapshot
 
