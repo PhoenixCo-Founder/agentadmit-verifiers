@@ -17,16 +17,18 @@ const all = commitments();
 let failed = 0;
 let count = 0;
 
-/** null = the record passes; else the one check that must fail. */
-function run(name, commitment, failing) {
+/** null = the record passes; else the one check that must fail. `says` is a
+ *  piece of the output that must be there, `lacks` one that must not. */
+function run(name, commitment, failing, { says = '', lacks = null } = {}) {
   count += 1;
   const file = path.join(dir, 'case.json');
   fs.writeFileSync(file, JSON.stringify(exportOf([sign(JSON.stringify(commitment))])));
   const out = spawnSync(process.execPath, ['verify-consent-evidence.mjs', file], { encoding: 'utf8' });
   const fails = out.stdout.split('\n').filter((l) => l.startsWith('FAIL'));
-  const ok = failing === null
+  const told = out.stdout.includes(says) && (lacks === null || !out.stdout.includes(lacks));
+  const ok = told && (failing === null
     ? out.status === 0 && fails.length === 0
-    : out.status === 1 && fails.length > 0 && fails.every((l) => l.startsWith(`FAIL  ${failing}`));
+    : out.status === 1 && fails.length > 0 && fails.every((l) => l.startsWith(`FAIL  ${failing}`)));
   if (!ok) { failed += 1; console.log(`not ok  ${name}\n${out.stdout}${out.stderr}`); }
 }
 
@@ -48,6 +50,10 @@ for (const [name, c] of Object.entries(all)) {
 run('action v3 with an amount', { ...all.action_money, v: 3 }, SHAPE);
 run('action v4 without an amount', { ...all.action, v: 4 }, SHAPE);
 { const { payee, ...rest } = all.action_money; run('action v4 without the payee key', rest, SHAPE); }
+const SIGNED = 'amount, currency and payee signed as the app reported them: amount="50.00" currency="USD" payee=null';
+run('action v4: the amount is printed as signed', all.action_money, null, { says: SIGNED });
+run('action v4 with a bad nonce: the amount is printed as not proven', { ...all.action_money, nonce: 'x' }, NONCE, { says: 'NOT proven signed', lacks: SIGNED });
+for (const kind of [['action_confirmation'], null, 7]) run(`kind ${JSON.stringify(kind)}`, { ...all.action, v: 5, kind }, 'kind is a string');
 run('action v5, not a version of this format', { ...all.action, v: 5 }, SHAPE);
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `${failed} of ${count} nonce cases failed` : `${count} nonce cases passed`);

@@ -153,8 +153,10 @@ function verifyEvidence(ev, ctx = {}) {
   const preimage = ev.commitment_preimage;
   check('commitment_preimage present (not the legacy random-challenge path)', typeof preimage === 'string' && preimage.length > 0);
   let pre = null; try { pre = JSON.parse(preimage); } catch { pre = null; }
-  const kind = pre?.kind ?? (pre && 'scopes' in pre ? 'consent_grant' : 'unknown');
+  // A grant has no kind member; every other commitment names its kind as a string.
+  const kind = typeof pre?.kind === 'string' ? pre.kind : (pre && pre.kind === undefined && 'scopes' in pre ? 'consent_grant' : 'unknown');
   check('preimage parses; kind + version', pre !== null, pre ? `kind=${kind} v=${pre.v}` : 'unparseable');
+  if (pre && pre.kind !== undefined) check('kind is a string', typeof pre.kind === 'string', JSON.stringify(pre.kind));
   // An action commitment's version follows its content: v1 and v3 name no
   // amount; v2 (since December 20, 2026) and v4 name the amount and currency
   // the app reported and the payee key (a string, or null when the app named
