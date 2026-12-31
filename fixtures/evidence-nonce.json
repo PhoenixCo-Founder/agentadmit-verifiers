@@ -1,0 +1,197 @@
+{
+  "format_version": 1,
+  "app_id": "app_fixture",
+  "events": [
+    {
+      "id": "20000000-0000-4000-8000-000000000001",
+      "event": "presence_verified",
+      "metadata": {
+        "evidence": {
+          "v": 2,
+          "ceremony": "authentication",
+          "assurance": {
+            "policy": "consumer",
+            "authenticator": "user_verified_unattested",
+            "attestation_format": null,
+            "aaguid": null
+          },
+          "credential_id": "HMY3sIDDUu5cn6vnGYHc9g",
+          "public_key": "pQECAyYgASFYIKPVIrClVjsTqLPTbb7PM2qgwKbYHZ9CpnSb17I0qPgqIlggGBwCKJ70bUviPxnRCtN4G09T-4OxYCJmwcKhDLvXkL0",
+          "challenge": "lyfh_LtsUIoZxM-ejUcFwo0kwbYmzhvRcQHierR5NoA",
+          "commitment_preimage": "{\"v\":7,\"app_id\":\"app_fixture\",\"app_user_id\":\"user_fixture\",\"scopes\":[\"read:profile\",\"read:workouts\"],\"duration\":\"30d\",\"purpose\":\"Weekly training summary\",\"user_intent\":null,\"bounds\":null,\"catalog_digest\":null,\"designated_agent\":{\"agent_id\":\"agt_fixture00001\",\"name\":\"Coach Assistant\"},\"designated_model\":null,\"session_id\":\"sess_fixture0001\",\"nonce\":\"c54f933238453f415773f211c2a650790c2d6529a2a7725604691b0ebbf0e5f3\",\"issued_at\":\"2026-12-31T08:00:00.000Z\"}",
+          "response": {
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoibHlmaF9MdHNVSW9aeE0tZWpVY0Z3bzBrd2JZbXpodlJjUUhpZXJSNU5vQSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+            "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAAAQ",
+            "signature": "MEYCIQDe9Va27m4Ar4wOImL6yBMWDt5sPOwHTW1gCs_7gXIdPAIhAO_jWcEY8dK0_nFlHyWvgliL9y06vii2RAyU9t9ErEU7"
+          },
+          "uv": true,
+          "verified_at": "2026-12-31T08:00:30.000Z"
+        }
+      }
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000002",
+      "event": "presence_verified",
+      "metadata": {
+        "evidence": {
+          "v": 2,
+          "ceremony": "authentication",
+          "assurance": {
+            "policy": "consumer",
+            "authenticator": "user_verified_unattested",
+            "attestation_format": null,
+            "aaguid": null
+          },
+          "credential_id": "HMY3sIDDUu5cn6vnGYHc9g",
+          "public_key": "pQECAyYgASFYIKPVIrClVjsTqLPTbb7PM2qgwKbYHZ9CpnSb17I0qPgqIlggGBwCKJ70bUviPxnRCtN4G09T-4OxYCJmwcKhDLvXkL0",
+          "challenge": "vBEFNdL9DxoNBbLkBqE0psXc_nbV0dIYNc6yqswGRjI",
+          "commitment_preimage": "{\"v\":3,\"kind\":\"action_confirmation\",\"app_id\":\"app_fixture\",\"connection_id\":\"conn_fixture0001\",\"app_user_id\":\"user_fixture\",\"scope\":\"manage:subscription\",\"method\":\"POST\",\"endpoint\":\"/api/subscribe\",\"request_digest\":\"6752ed1a2296808bf3c5b9a0d0c655f2c2ab3265d8d63c8ad1ed29e3cbe16959\",\"summary\":\"Subscribe to Alex, monthly coaching\",\"session_id\":\"sess_fixture0002\",\"nonce\":\"b5482e851f32a8b587ce09d44cadc98c1a4fd11ea707506cc031591dec064e50\",\"issued_at\":\"2026-12-31T08:00:00.000Z\"}",
+          "response": {
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoidkJFRk5kTDlEeG9OQmJMa0JxRTBwc1hjX25iVjBkSVlOYzZ5cXN3R1JqSSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+            "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAAAg",
+            "signature": "MEUCIH8yn4GHIvJ_-AhJ1Lrjq0twRcjPW_9ePxiuRlQFiqslAiEAslHNC70ZJuxuiZWA4-6MglDxnfhkr-KMF9UERwL5cGo"
+          },
+          "uv": true,
+          "verified_at": "2026-12-31T08:00:30.000Z"
+        }
+      }
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000003",
+      "event": "presence_verified",
+      "metadata": {
+        "evidence": {
+          "v": 2,
+          "ceremony": "authentication",
+          "assurance": {
+            "policy": "consumer",
+            "authenticator": "user_verified_unattested",
+            "attestation_format": null,
+            "aaguid": null
+          },
+          "credential_id": "HMY3sIDDUu5cn6vnGYHc9g",
+          "public_key": "pQECAyYgASFYIKPVIrClVjsTqLPTbb7PM2qgwKbYHZ9CpnSb17I0qPgqIlggGBwCKJ70bUviPxnRCtN4G09T-4OxYCJmwcKhDLvXkL0",
+          "challenge": "oFGZU48I26kfAfN_D-6R5_KMtM8p_6jw5Aw6pq4g4UU",
+          "commitment_preimage": "{\"v\":4,\"kind\":\"action_confirmation\",\"app_id\":\"app_fixture\",\"connection_id\":\"conn_fixture0001\",\"app_user_id\":\"user_fixture\",\"scope\":\"manage:subscription\",\"method\":\"POST\",\"endpoint\":\"/api/subscribe\",\"request_digest\":\"6752ed1a2296808bf3c5b9a0d0c655f2c2ab3265d8d63c8ad1ed29e3cbe16959\",\"summary\":\"Subscribe to Alex, monthly coaching\",\"amount\":\"50.00\",\"currency\":\"USD\",\"payee\":null,\"session_id\":\"sess_fixture0003\",\"nonce\":\"29b22ec3c86f6926e88eaaedc8b485a56a041266f6ff8b67248363963a409688\",\"issued_at\":\"2026-12-31T08:00:00.000Z\"}",
+          "response": {
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoib0ZHWlU0OEkyNmtmQWZOX0QtNlI1X0tNdE04cF82anc1QXc2cHE0ZzRVVSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+            "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAAAw",
+            "signature": "MEYCIQCSjq3qfgIWAcHnB8XLbWnkDMBSsem9ia0PZWRsT4cigAIhANaDEFvPnh0N3bcHbTN9AICDbnYn5463ZRZ9dSA_n2Xv"
+          },
+          "uv": true,
+          "verified_at": "2026-12-31T08:00:30.000Z"
+        }
+      }
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000004",
+      "event": "presence_verified",
+      "metadata": {
+        "evidence": {
+          "v": 2,
+          "ceremony": "authentication",
+          "assurance": {
+            "policy": "consumer",
+            "authenticator": "user_verified_unattested",
+            "attestation_format": null,
+            "aaguid": null
+          },
+          "credential_id": "HMY3sIDDUu5cn6vnGYHc9g",
+          "public_key": "pQECAyYgASFYIKPVIrClVjsTqLPTbb7PM2qgwKbYHZ9CpnSb17I0qPgqIlggGBwCKJ70bUviPxnRCtN4G09T-4OxYCJmwcKhDLvXkL0",
+          "challenge": "2Vpfpsls-9S4KLDbJLbXeNB4Xe1fxzy2-rC8lByCFy0",
+          "commitment_preimage": "{\"v\":2,\"kind\":\"relationship_consent\",\"app_id\":\"app_fixture\",\"subject_user_id\":\"user_fixture\",\"grantee_user_id\":\"user_fixture2\",\"relationship_type\":\"trainer\",\"grantee_label\":\"Alex\",\"relationship_label\":\"your trainer\",\"changes\":[{\"caller_class\":\"in_app_ai\",\"scope_group\":null,\"granted\":true}],\"session_id\":\"sess_fixture0004\",\"nonce\":\"d922a60f6d9e481318de0bda887220baf36e8a6b6224a9c6925962adea0d96cd\",\"issued_at\":\"2026-12-31T08:00:00.000Z\"}",
+          "response": {
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMlZwZnBzbHMtOVM0S0xEYkpMYlhlTkI0WGUxZnh6eTItckM4bEJ5Q0Z5MCIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+            "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAABA",
+            "signature": "MEQCIGLdQ66wfNCSZkleIjmvT9e2VJ2ClAVIJY51xXJ7LWC4AiBfmKS7MJfUj2D3T4CE7R2Ro2wcom5abzIj5ctzahZkrg"
+          },
+          "uv": true,
+          "verified_at": "2026-12-31T08:00:30.000Z"
+        }
+      }
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000005",
+      "event": "presence_verified",
+      "metadata": {
+        "evidence": {
+          "v": 2,
+          "ceremony": "authentication",
+          "assurance": {
+            "policy": "consumer",
+            "authenticator": "user_verified_unattested",
+            "attestation_format": null,
+            "aaguid": null
+          },
+          "credential_id": "HMY3sIDDUu5cn6vnGYHc9g",
+          "public_key": "pQECAyYgASFYIKPVIrClVjsTqLPTbb7PM2qgwKbYHZ9CpnSb17I0qPgqIlggGBwCKJ70bUviPxnRCtN4G09T-4OxYCJmwcKhDLvXkL0",
+          "challenge": "XyHgoC73HkS_QKIbbsW5eYgeQolj5HUiKZHiXGCOpE4",
+          "commitment_preimage": "{\"v\":2,\"kind\":\"self_consent\",\"app_id\":\"app_fixture\",\"app_user_id\":\"user_fixture\",\"environment\":\"live\",\"app_label\":\"Fixture App\",\"changes\":[{\"caller_class\":\"in_app_ai\",\"scope_group\":null,\"granted\":true}],\"session_id\":\"sess_fixture0005\",\"nonce\":\"e5413cefefc9a17ae230f7b4647475591091acd6bd0f7d498ab619bf5d4f74ae\",\"issued_at\":\"2026-12-31T08:00:00.000Z\"}",
+          "response": {
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWHlIZ29DNzNIa1NfUUtJYmJzVzVlWWdlUW9sajVIVWlLWkhpWEdDT3BFNCIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+            "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAABQ",
+            "signature": "MEYCIQC0hCNYsnFRrHSxh17WP4EADj7gJEwECB6sgwPOCHpUpwIhAI3lqZ1pP82owuLEUv_u6pKuhnJJA-76syehUjpCRRO9"
+          },
+          "uv": true,
+          "verified_at": "2026-12-31T08:00:30.000Z"
+        }
+      }
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000006",
+      "event": "presence_verified",
+      "metadata": {
+        "evidence": {
+          "v": 2,
+          "ceremony": "authentication",
+          "assurance": {
+            "policy": "consumer",
+            "authenticator": "user_verified_unattested",
+            "attestation_format": null,
+            "aaguid": null
+          },
+          "credential_id": "HMY3sIDDUu5cn6vnGYHc9g",
+          "public_key": "pQECAyYgASFYIKPVIrClVjsTqLPTbb7PM2qgwKbYHZ9CpnSb17I0qPgqIlggGBwCKJ70bUviPxnRCtN4G09T-4OxYCJmwcKhDLvXkL0",
+          "challenge": "3jJJ6Z1LNLGyQP5W9R4-rkEz73vMxXrDiMf1y7ofnWU",
+          "commitment_preimage": "{\"v\":2,\"kind\":\"protective_boundaries\",\"app_id\":\"app_fixture\",\"connection_id\":\"conn_fixture0001\",\"app_user_id\":\"user_fixture\",\"actor_kind\":\"end_user\",\"changes\":[{\"alert_type\":\"high_volume\",\"enabled\":true,\"threshold_value\":100,\"threshold_window_minutes\":60,\"threshold_rate_per_minute\":null,\"stale_days\":null,\"kill_switch_enabled\":false,\"kill_switch_threshold_value\":null,\"kill_switch_threshold_window_minutes\":null}],\"session_id\":\"sess_fixture0006\",\"nonce\":\"754c543c4548a3ae9b94939d7bf58b3eca1840d9ef2b0041cfe8086b0ae5e4c2\",\"issued_at\":\"2026-12-31T08:00:00.000Z\"}",
+          "response": {
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiM2pKSjZaMUxOTEd5UVA1VzlSNC1ya0V6NzN2TXhYckRpTWYxeTdvZm5XVSIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+            "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAABg",
+            "signature": "MEUCIFJt-aRCq_RN1f6mTX4GnLu8GcG4JykbknA6PDdKgNZ3AiEAtMtBsaruU79H26zFkNeSviInU5o1Zhzp3ngNooZatOY"
+          },
+          "uv": true,
+          "verified_at": "2026-12-31T08:00:30.000Z"
+        }
+      }
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000007",
+      "event": "presence_verified",
+      "metadata": {
+        "evidence": {
+          "v": 2,
+          "ceremony": "authentication",
+          "assurance": {
+            "policy": "consumer",
+            "authenticator": "user_verified_unattested",
+            "attestation_format": null,
+            "aaguid": null
+          },
+          "credential_id": "HMY3sIDDUu5cn6vnGYHc9g",
+          "public_key": "pQECAyYgASFYIKPVIrClVjsTqLPTbb7PM2qgwKbYHZ9CpnSb17I0qPgqIlggGBwCKJ70bUviPxnRCtN4G09T-4OxYCJmwcKhDLvXkL0",
+          "challenge": "vq5c9Fmj-_uNYiO35L-sUYDsAsMfGL5fCNBIwDDHx6Q",
+          "commitment_preimage": "{\"v\":2,\"kind\":\"owner_setting\",\"app_id\":\"app_fixture\",\"app_user_id\":\"user_fixture\",\"actor_kind\":\"app_owner\",\"setting\":\"presence_at_grant\",\"from\":true,\"to\":false,\"session_id\":\"sess_fixture0007\",\"nonce\":\"49553c8ea34cc338394bad423e624e1ffff648a47cdb3ad923d5fe93cd898444\",\"issued_at\":\"2026-12-31T08:00:00.000Z\"}",
+          "response": {
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoidnE1YzlGbWotX3VOWWlPMzVMLXNVWURzQXNNZkdMNWZDTkJJd0RESHg2USIsIm9yaWdpbiI6Imh0dHBzOi8vYWdlbnRhZG1pdC5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+            "authenticatorData": "XvCHSFCpsaLW22m_oamlNB0Ii8zhCG4RIkdqkYtMRtEFAAAABw",
+            "signature": "MEYCIQCZbtB3EuJP9Y1JJpv1x2n2fAHjpnwNgDvKtibCesJXYAIhANdHJV7HpjMwXBnj5Qo0vLyp3EGpdRXYF4wGZ_2ZP40g"
+          },
+          "uv": true,
+          "verified_at": "2026-12-31T08:00:30.000Z"
+        }
+      }
+    }
+  ],
+  "count": 7,
+  "next_cursor": null
+}

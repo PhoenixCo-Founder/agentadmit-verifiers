@@ -77,6 +77,11 @@ says "PASS  ECDSA P-256 signature verifies with the recorded public key" "v2 wit
 lacks "signed as the app reported them" "v2 without payee key: money not printed as signed"
 expect 1 "evidence: v1 action carrying an amount refused" node verify-consent-evidence.mjs fixtures/evidence-action-v1-with-amount.json
 says "FAIL  action commitment shape matches its version" "v1 with amount: refused by the shape check"
+expect 0 "evidence: a nonce in every kind of commitment" node verify-consent-evidence.mjs fixtures/evidence-nonce.json
+says "EVIDENCE VALID - 7 ceremony record(s)" "nonce: grant, action v3 and v4, relationship, self, boundaries, owner setting"
+expect 1 "evidence: v7 grant without its nonce refused" node verify-consent-evidence.mjs fixtures/evidence-nonce-missing.json
+says "FAIL  nonce matches the commitment version  v7 requires a nonce" "v7 without a nonce: refused by the nonce check"
+says "PASS  ECDSA P-256 signature verifies with the recorded public key" "v7 without a nonce: its signature is valid"
 expect 0 "evidence: every ceremony in a consent export" node verify-consent-evidence.mjs fixtures/consent-export-valid.json
 expect 1 "evidence: preimage altered after signing"    node verify-consent-evidence.mjs fixtures/evidence-tampered.json
 expect 1 "evidence: --expect mismatch detected"        node verify-consent-evidence.mjs fixtures/evidence-action-confirmation.json --expect '{"summary":"Subscribe to Alex, $5,000/month"}'
