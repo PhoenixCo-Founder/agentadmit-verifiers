@@ -52,7 +52,7 @@ run('action v4 without an amount', { ...all.action, v: 4 }, SHAPE);
 { const { payee, ...rest } = all.action_money; run('action v4 without the payee key', rest, SHAPE); }
 const SIGNED = 'amount, currency and payee signed as the app reported them: amount="50.00" currency="USD" payee=null';
 run('action v4: the amount is printed as signed', all.action_money, null, { says: SIGNED });
-run('action v4 with a bad nonce: the amount is printed as not proven', { ...all.action_money, nonce: 'x' }, NONCE, { says: 'NOT proven signed', lacks: SIGNED });
+run('action v4 with a bad nonce: the amount is printed as not proven', { ...all.action_money, nonce: 'x' }, NONCE, { says: 'INFO  amount, currency and payee as recorded, NOT proven signed (a check failed or the record carries no assertion signature): amount="50.00" currency="USD" payee=null', lacks: SIGNED });
 for (const kind of [['action_confirmation'], null, 7]) run(`kind ${JSON.stringify(kind)}`, { ...all.action, v: 5, kind }, 'kind is a string');
 run('action v5, not a version of this format', { ...all.action, v: 5 }, SHAPE);
 fs.rmSync(dir, { recursive: true, force: true });
